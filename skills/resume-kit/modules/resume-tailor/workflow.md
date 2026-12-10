@@ -15,7 +15,7 @@ Use this skill when the user wants to:
 - Create a targeted version of their resume
 - Mentions: "tailor resume", "customize resume", "target role", "specific job", "match job description"
 
-Use AFTER job-description-analyzer to know what to emphasize.
+Start by analyzing the job description directly (apply `borrowed-practices.md` B1–B6: quote requirements first, separate must-have/nice-to-have/inferred).
 
 ## Core Capabilities
 
@@ -34,7 +34,7 @@ Think of your full experience as a library of achievements. Tailoring means sele
 
 ## Tailoring Process
 
-### Step 1: Analyze the Job (Use Job Description Analyzer First)
+### Step 1: Analyze the Job (Per `borrowed-practices.md` B1–B2)
 - Identify required skills and keywords
 - Note the company's priorities
 - Understand the role's primary responsibilities
@@ -136,7 +136,7 @@ Incorporate job description keywords while staying truthful.
 
 **Target Position:** [Job Title]
 **Company:** [Company Name]
-**Match Score:** [From JD Analyzer]
+**Requirement Coverage (No numeric score):** [Must-have met / gap summary]
 
 ### Summary Customization
 **Current:** [Your current summary]
@@ -302,12 +302,12 @@ When tailoring a resume, provide:
 - Keywords added: X
 - Bullets modified: Y
 - Sections reordered: Yes/No
-- Estimated new match score: Z%
+- Unmet requirements / follow-up questions: [Count]
 ```
 
 ## Implementation Notes
 
-- Always start with the job description analyzer
+- Always start by analyzing the job description per `borrowed-practices.md` B1–B6
 - Keep tailoring changes documented for interview prep
 - Maintain master resume as source of truth
 - Never sacrifice ATS compatibility for tailoring
