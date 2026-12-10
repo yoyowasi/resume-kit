@@ -1,7 +1,7 @@
 ---
 name: 이름
 headline: 직무 한 줄 (예: 백엔드 개발자 | 주력 기술·도메인)
-subline: 현재 회사  ·  직함  ·  YYYY.MM ~ 현재
+subline: 경력 N년차  ·  현재 회사  ·  직함  ·  YYYY.MM ~ 현재
 contact: **전화**  {빈칸}     **이메일**  {빈칸}     **GitHub**  {빈칸}
 photo: 빈칸
 ---
@@ -10,7 +10,8 @@ resume-kit 기본 양식 입력 파일. 이 주석은 결과물에 나오지 않
 - 사실만 쓴다. 모르는 값은 {빈칸}(밑줄로 출력)으로 두고 제출 전에 채운다. [확인 필요] 같은 자리표시를 남기지 않는다.
 - photo: 빈칸 = 오른쪽 위 빈 사진 틀(Word에서 그림을 오른쪽 클릭 → 그림 바꾸기), 사진 파일 경로 = 그 사진, 없음 = 사진 자리 빼기.
 - 쓰지 않는 섹션은 통째로 지운다. 섹션 순서는 references/format-guide.md 의 '섹션 순서'를 따른다.
-- 머리말 선택 항목: links(블로그·포트폴리오 한 줄 추가), font(글꼴, 기본 맑은 고딕), file(파일 이름, 기본 이름_이력서).
+- 머리말 선택 항목: links(블로그·포트폴리오 한 줄 추가), font(글꼴, PDF 우선 자동 선택 `Pretendard → Noto Sans KR → 맑은 고딕`, DOCX 공유 시 `맑은 고딕` 지정), file(파일 이름, 기본 이름_이력서).
+- 연락처·`links:`·`링크:`의 URL과 이메일은 밑줄 없이 클릭 가능한 PDF 링크로 들어간다.
 - 회사 줄은 '회사 | 기간' 2칸도 되고, 학력·자격 줄도 '항목 | 설명 | 기간' 또는 '항목 | 기간'으로 기간을 오른쪽 끝에 맞출 수 있다.
 - 빌드: python <resume-kit>/skills/resume-kit/modules/resume-format/scripts/build_resume.py <이 파일> --render
 -->

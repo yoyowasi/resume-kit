@@ -20,8 +20,8 @@ try {
  $taskDocument=$taskWord.Documents.Open($InputDocx,$false,$true)
  $taskDocument.Repaginate()
  $taskPages=$taskDocument.ComputeStatistics(2)
- # IncludeDocProps=True(PDF 제목·작성자 포함), 나머지는 Word 기본값
- $taskDocument.ExportAsFixedFormat($OutputPdf,17,$false,0,0,1,1,0,$true,$true,0,$true,$true,$false)
+ # IncludeDocProps=True(PDF 제목·작성자 포함), CreateBookmarks=1(제목 책갈피 생성), 나머지는 Word 기본값
+ $taskDocument.ExportAsFixedFormat($OutputPdf,17,$false,0,0,1,1,0,$true,$true,1,$true,$true,$false)
  Write-Output "Word export succeeded. Pages: $taskPages"
 } finally {
  if ($null -ne $taskDocument) {

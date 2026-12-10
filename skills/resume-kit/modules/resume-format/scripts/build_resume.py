@@ -28,6 +28,7 @@
 필요: python-docx. 선택: pymupdf(점검·렌더링). PDF는 Windows+Word 또는 LibreOffice.
 """
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -37,6 +38,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
@@ -44,20 +46,100 @@ from docx.shared import Cm, Pt, RGBColor
 HERE = Path(__file__).resolve().parent
 
 # ---- 기본 양식 값 (근거: ../references/format-guide.md)
+FONT_PRIORITY = ('Pretendard', 'Noto Sans KR', '맑은 고딕', 'NanumGothic')
+FONT_ALIASES = {
+    '맑은고딕': ('malgungothic', '맑은고딕'),
+    'malgungothic': ('malgungothic', '맑은고딕'),
+    'notosanskr': ('notosanskr',),
+    'pretendard': ('pretendard',),
+    'nanumgothic': ('nanumgothic', '나눔고딕'),
+    '나눔고딕': ('nanumgothic', '나눔고딕'),
+}
 STYLE = {
-    'font': '맑은 고딕',          # Windows 기본 한글 글꼴. 받는 쪽에서 깨지지 않는 표준 글꼴
+    'font': '맑은 고딕',          # 기본 폴백 글꼴. 시스템에 Pretendard·Noto Sans KR이 있으면 우선 사용
     'page': (21.0, 29.7),          # A4
     'margin': (1.6, 1.5, 1.8, 1.8),  # 위, 아래, 왼쪽, 오른쪽(cm)
     'body': 10,                    # 본문 pt (10pt 미만으로 줄이지 않는다)
     'leading': 14.5,               # 본문 줄 간격 pt
-    'name': 24, 'headline': 11.5, 'section': 12.5, 'org': 11.5, 'group': 10.5, 'meta': 9,
+    'name': 24, 'headline': 11.5, 'section': 12.5, 'org': 12, 'group': 10.5, 'meta': 9,
     'accent': '183C52',            # 짙은 청색: 이름·섹션 제목에만
-    'text': '000000', 'sub': '2B3A45', 'grey': '505760', 'rule': 'B7C3CC',
+    'text': '1A1D21', 'org_color': '111827', 'sub': '2B3A45', 'grey': '505760',
+    'rule': 'B7C3CC', 'hairline': 'E2E8EE',
     # 간격(pt): 묶음 안은 촘촘히, 묶음 사이는 넉넉히. 제목 위 > 제목 아래
-    'gap_section': 14, 'gap_group': 11, 'gap_track': 8, 'gap_bullet': 2,
+    'gap_section': 13, 'gap_group': 11, 'gap_track': 8, 'gap_bullet': 2,
 }
 BLANK_TOKEN = '{빈칸}'
 BLANK = '\u00a0' * 26   # 줄 끝에서도 밑줄이 남도록 NBSP. 연락처 3칸이 한 줄에 들어가는 길이
+LINK_RE = re.compile(
+    r'(https?://[^\s,)\]]+'
+    r'|(?:github\.com|gitlab\.com|velog\.io|tistory\.com|linkedin\.com|notion\.site|medium\.com)/[^\s,)\]]+'
+    r'|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,})'
+)
+
+
+def _norm_font(name):
+    return re.sub(r'[\s_-]+', '', name).lower()
+
+
+def installed_fonts():
+    """시스템에 설치된 글꼴 이름(정규화 문자열 집합)을 표준 라이브러리만으로 수집한다."""
+    names = set()
+    if sys.platform == 'win32':
+        import winreg
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.OpenKey(hive, r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts') as key:
+                    count = winreg.QueryInfoKey(key)[1]
+                    for i in range(count):
+                        val_name, file_name, _ = winreg.EnumValue(key, i)
+                        clean_reg = re.sub(r'\s*\([^)]*\)\s*$', '', val_name)
+                        names.add(_norm_font(clean_reg))
+                        names.add(_norm_font(Path(str(file_name)).stem))
+            except OSError:
+                pass
+        for fdir in (Path(r'C:\Windows\Fonts'), Path(os.environ.get('LOCALAPPDATA', '')) / 'Microsoft' / 'Windows' / 'Fonts'):
+            if fdir.is_dir():
+                try:
+                    for p in fdir.iterdir():
+                        if p.suffix.lower() in ('.ttf', '.otf', '.ttc'):
+                            names.add(_norm_font(p.stem))
+                except OSError:
+                    pass
+    else:
+        fc = shutil.which('fc-list')
+        if fc:
+            try:
+                r = subprocess.run([fc, ':', 'family'], capture_output=True, text=True,
+                                   encoding='utf-8', errors='replace', timeout=10)
+                if r.returncode == 0:
+                    for line in r.stdout.splitlines():
+                        for part in line.split(','):
+                            n = _norm_font(part)
+                            if n:
+                                names.add(n)
+            except (OSError, subprocess.SubprocessError):
+                pass
+    names.discard('')
+    return names
+
+
+def resolve_font(requested, available=None):
+    """요청 글꼴 또는 PDF 우선순위에 따라 실제 사용할 글꼴을 고른다.
+    반환값: (선택된 글꼴 이름, 자동 선택 여부, 명시 글꼴 미설치 경고 여부)."""
+    avail = installed_fonts() if available is None else available
+
+    def _matches(candidate):
+        keys = FONT_ALIASES.get(_norm_font(candidate), (_norm_font(candidate),))
+        return any(k in item for k in keys for item in avail)
+
+    if requested:
+        req = requested.strip()
+        if req:
+            return req, False, bool(avail) and not _matches(req)
+    for cand in FONT_PRIORITY:
+        if _matches(cand):
+            return cand, True, False
+    return STYLE['font'], True, False
 
 
 # ---------------------------------------------------------------- 입력 읽기
@@ -230,14 +312,15 @@ def add_photo(title_par, meta, text_width, base_dir):
     return True, shape.height / 360000
 
 
-def build(meta, blocks, out_path, st, base_dir=Path('.')):
+def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
     doc = Document()
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Cm(st['page'][0]), Cm(st['page'][1])
     sec.top_margin, sec.bottom_margin, sec.left_margin, sec.right_margin = (Cm(v) for v in st['margin'])
     sec.header_distance = sec.footer_distance = Cm(.7)
     text_width = sec.page_width - sec.left_margin - sec.right_margin
-    font = meta.get('font') or st['font']
+    if font is None:
+        font, _, _ = resolve_font(meta.get('font'))
 
     for style in doc.styles:   # 모든 문자 스타일 글꼴 고정(테마 글꼴 제거)
         if style.type == 1:
@@ -275,13 +358,13 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
         s.paragraph_format.space_before = Pt(st['gap_section'] if name == 'Heading 1' else 0)
         s.paragraph_format.space_after = Pt(4 if name == 'Heading 1' else 2)
         s.paragraph_format.keep_with_next = True
-        s.paragraph_format.line_spacing = Pt(size + 5)
+        s.paragraph_format.line_spacing = Pt(size + (4 if name == 'Heading 2' else 5))
     for name in ('Title', 'Heading 1'):
         doc.styles[name].font.color.rgb = RGBColor.from_string(st['accent'])
     doc.styles['Subtitle'].font.color.rgb = RGBColor.from_string(st['sub'])
-    doc.styles['Heading 2'].font.color.rgb = RGBColor.from_string(st['text'])
+    doc.styles['Heading 2'].font.color.rgb = RGBColor.from_string(st['org_color'])
 
-    # 글머리표(편집 가능한 번호 매기기)
+    # 글머리표(편집 가능한 번호 매기기, 점은 차분한 회색)
     numroot = doc.part.numbering_part.element
     ab = OxmlElement('w:abstractNum')
     ab.set(qn('w:abstractNumId'), '70')
@@ -303,6 +386,11 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
     ind.set(qn('w:hanging'), '190')
     ppr.append(ind)
     lvl.append(ppr)
+    bullet_rpr = OxmlElement('w:rPr')
+    bullet_col = OxmlElement('w:color')
+    bullet_col.set(qn('w:val'), st['grey'])
+    bullet_rpr.append(bullet_col)
+    lvl.append(bullet_rpr)
     ab.append(lvl)
     first = numroot.find(qn('w:num'))
     (first.addprevious if first is not None else numroot.append)(ab)
@@ -313,7 +401,74 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
     num.append(aid)
     numroot.append(num)
 
-    def runs(p, text, size=None, color=None, bold=None, blank=BLANK):
+    def _add_hyperlink(p, display_text, uri, size=None, color=None, bold=None):
+        """밑줄·파란색 없이 PDF에서 클릭 가능한 외부 링크(w:hyperlink)를 넣는다."""
+        r_id = p.part.relate_to(uri, RT.HYPERLINK, is_external=True)
+        hl = OxmlElement('w:hyperlink')
+        hl.set(qn('r:id'), r_id)
+        r = OxmlElement('w:r')
+        rpr = OxmlElement('w:rPr')
+        rf = OxmlElement('w:rFonts')
+        for k in ('ascii', 'hAnsi', 'eastAsia', 'cs'):
+            rf.set(qn('w:' + k), font)
+        rpr.append(rf)
+        if bold is True:
+            rpr.append(OxmlElement('w:b'))
+        elif bold is False:
+            b_el = OxmlElement('w:b')
+            b_el.set(qn('w:val'), '0')
+            rpr.append(b_el)
+        col_el = OxmlElement('w:color')
+        col_el.set(qn('w:val'), color or st['text'])
+        rpr.append(col_el)
+        if size:
+            hp = str(int(round(size * 2)))
+            for stag in ('w:sz', 'w:szCs'):
+                sz_el = OxmlElement(stag)
+                sz_el.set(qn('w:val'), hp)
+                rpr.append(sz_el)
+        u_el = OxmlElement('w:u')
+        u_el.set(qn('w:val'), 'none')
+        rpr.append(u_el)
+        r.append(rpr)
+        t_el = OxmlElement('w:t')
+        t_el.set(qn('xml:space'), 'preserve')
+        t_el.text = display_text
+        r.append(t_el)
+        hl.append(r)
+        p._p.append(hl)
+
+    def _emit_plain_or_link(p, text_seg, size=None, color=None, bold=None, linkify=False):
+        if not linkify:
+            r = p.add_run(text_seg)
+            if bold is not None:
+                r.bold = bold
+            if size:
+                r.font.size = Pt(size)
+            if color:
+                r.font.color.rgb = RGBColor.from_string(color)
+            return
+        pos = 0
+        for m in LINK_RE.finditer(text_seg):
+            if m.start() > pos:
+                _emit_plain_or_link(p, text_seg[pos:m.start()], size, color, bold, False)
+            raw_tok = m.group(0)
+            tok = raw_tok.rstrip('.;:')
+            trail = raw_tok[len(tok):]
+            if '@' in tok and not tok.startswith(('http://', 'https://')):
+                uri = f'mailto:{tok}'
+            elif tok.startswith(('http://', 'https://')):
+                uri = tok
+            else:
+                uri = f'https://{tok}'
+            _add_hyperlink(p, tok, uri, size=size, color=color, bold=bold)
+            if trail:
+                _emit_plain_or_link(p, trail, size, color, bold, False)
+            pos = m.end()
+        if pos < len(text_seg):
+            _emit_plain_or_link(p, text_seg[pos:], size, color, bold, False)
+
+    def runs(p, text, size=None, color=None, bold=None, blank=BLANK, linkify=False):
         """**굵게**, `코드`, [링크](URL), {빈칸}을 해석해 run으로 넣는다."""
         for part in re.split(r'(\*\*.+?\*\*|\{빈칸\})', _clean_inline(text)):
             if not part:
@@ -342,20 +497,14 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
                     if color:
                         r.font.color.rgb = RGBColor.from_string(color)
             else:
-                r = p.add_run(part.replace(CODE_STAR, '*'))
-                if bold is not None:
-                    r.bold = bold
-                if size:
-                    r.font.size = Pt(size)
-                if color:
-                    r.font.color.rgb = RGBColor.from_string(color)
+                _emit_plain_or_link(p, part.replace(CODE_STAR, '*'), size, color, bold, linkify)
         return p
 
     def para(text='', size=None, color=None, bold=None, before=None, after=None, keep=False, style=None,
-             blank=BLANK, right_indent=None):
+             blank=BLANK, right_indent=None, linkify=False):
         p = doc.add_paragraph(style=style)
         if text:
-            runs(p, text, size, color, bold, blank)
+            runs(p, text, size, color, bold, blank, linkify=linkify)
         if before is not None:
             p.paragraph_format.space_before = Pt(before)
         if after is not None:
@@ -408,11 +557,11 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
     if meta.get('contact'):
         ctext = re.sub(r'(\*\*[^*]+\*\*) +', '\\1\u00a0', meta['contact'])
         last = para(ctext, size=9, color=st['sub'], after=2 if meta.get('links') else 6,
-                    blank=contact_blank, right_indent=hdr_indent)
+                    blank=contact_blank, right_indent=hdr_indent, linkify=True)
         height += est_lines(ctext, 9, avail_pt, contact_blank_len) * st['leading'] + (2 if meta.get('links') else 6)
     if meta.get('links'):
         ltext = re.sub(r'(\*\*[^*]+\*\*) +', '\\1\u00a0', meta['links'])
-        last = para(ltext, size=9, color=st['sub'], after=6, blank=contact_blank, right_indent=hdr_indent)
+        last = para(ltext, size=9, color=st['sub'], after=6, blank=contact_blank, right_indent=hdr_indent, linkify=True)
         height += est_lines(ltext, 9, avail_pt, contact_blank_len) * st['leading'] + 6
     if has_photo:   # 사진이 머리글보다 길면 첫 섹션 제목과 구분선이 사진 옆에 끼지 않게 띄운다
         need = photo_h_cm / 2.54 * 72 + 12 - height - st['gap_section']
@@ -452,8 +601,14 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
             continue
         if kind == 'org':
             p = doc.add_paragraph(style='Heading 2')
-            if not first_in_section:   # 두 번째 회사부터 위 간격
+            if not first_in_section:   # 두 번째 회사부터 위 간격 + 옅은 구분선
                 p.paragraph_format.space_before = Pt(st['gap_section'])
+                bdr = OxmlElement('w:pBdr')
+                top_b = OxmlElement('w:top')
+                for k, v in [('val', 'single'), ('sz', '4'), ('space', '4'), ('color', st['hairline'])]:
+                    top_b.set(qn('w:' + k), v)
+                bdr.append(top_b)
+                p._p.get_or_add_pPr().append(bdr)
             runs(p, val[0])
             if len(val) > 2:   # 회사 | 직함 | 기간
                 right_period(p, val[-1], 9.5)
@@ -470,7 +625,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
             p = para(val[0], bold=True, before=st['gap_track'] if not first_in_section else 0, after=1, keep=True)
             right_period(p, val[-1], 9)
         elif kind == 'meta':
-            para(val, size=st['meta'], color=st['grey'], after=3 if following != 'meta' else 1, keep=True)
+            para(val, size=st['meta'], color=st['grey'], after=3 if following != 'meta' else 1, keep=True, linkify=True)
         elif kind == 'bullet':
             p = para(val, after=st['gap_bullet'], keep=False)
             numpr = p._p.get_or_add_pPr().get_or_add_numPr()
@@ -704,8 +859,12 @@ def main():
     # 파일명: 공백·괄호·경로 구분자 없이(format-guide 7절). 출력 폴더 밖에 쓰지 않는다
     stem = re.sub(r'[\s()\[\]{}/\\:*?"<>|]+|\.\.', '', meta.get('file') or f"{meta['name']}_이력서") or '이력서'
     docx_path, pdf_path = out / f'{stem}.docx', out / f'{stem}.pdf'
-    order = build(meta, blocks, docx_path, STYLE, source.parent)
+    font, auto_font, missing_font = resolve_font(meta.get('font'))
+    order = build(meta, blocks, docx_path, STYLE, source.parent, font=font)
     print(f'DOCX: {docx_path}')
+    print(f'글꼴: {font}' + (' (자동 선택)' if auto_font else ''))
+    if missing_font:
+        print(f"주의: 지정한 글꼴 '{font}'가 시스템에 없어 PDF 변환 시 대체 글꼴이 쓰일 수 있습니다")
     blanks = sum(v.count(BLANK_TOKEN) for v in flat_values(meta, blocks))
     if blanks:
         print(f'빈칸 {blanks}곳: 제출 전에 채운다')
