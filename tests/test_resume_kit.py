@@ -475,6 +475,34 @@ headline: 백엔드
             self.assertFalse((Path(tmp) / 'r.building.pdf').exists())
 
 
+class LinkTests(unittest.TestCase):
+    """연락처·링크 줄의 URL·이메일이 맞는 대상으로 연결되는지(PR #3 이후 검토)."""
+
+    def _uris(self, line):
+        md = f'---\nname: 홍\nheadline: h\nphoto: 없음\ncontact: {line}\n---\n## 요약\n- a\n'
+        meta, blocks = build_resume.parse(md)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'r.docx'
+            build_resume.build(meta, blocks, out, build_resume.STYLE, Path(tmp), font='맑은 고딕')
+            doc = Document(out)
+            rels = {r.rId: r.target_ref for r in doc.part.rels.values() if r.reltype.endswith('/hyperlink')}
+            p = [p for p in doc.paragraphs if '홍' not in p.text and p._p.xpath('.//w:hyperlink')][0]
+            return [(''.join(h.xpath('.//w:t/text()')), rels[h.get(qn('r:id'))]) for h in p._p.xpath('.//w:hyperlink')]
+
+    def test_velog_at_path_is_web_link_not_mailto(self):
+        self.assertEqual(self._uris('**블로그** velog.io/@example'), [('velog.io/@example', 'https://velog.io/@example')])
+
+    def test_subdomain_site_keeps_full_host(self):
+        self.assertEqual(self._uris('**블로그** myblog.tistory.com/12'),
+                         [('myblog.tistory.com/12', 'https://myblog.tistory.com/12')])
+
+    def test_email_without_korean_prefix_and_https_unchanged(self):
+        self.assertEqual(
+            self._uris('메일test.user@example.co.kr, https://github.com/example.'),
+            [('test.user@example.co.kr', 'mailto:test.user@example.co.kr'),
+             ('https://github.com/example', 'https://github.com/example')])
+
+
 class SkillPackagingTests(unittest.TestCase):
     def test_manifests_and_notices_sync(self):
         plugin = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))
