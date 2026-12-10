@@ -1,0 +1,554 @@
+"""resume-kit 기본 양식: 이력서 Markdown → DOCX(+PDF, 렌더링 PNG, 자동 점검).
+
+쓰는 법
+    python build_resume.py <이력서.md> [--out-dir 폴더] [--pdf auto|word|libreoffice|none] [--render]
+
+입력 형식은 ../templates/resume.template.md 를 본다. 요약하면:
+    ---                         # 머리말(frontmatter)
+    name: 이름
+    headline: 직무 한 줄
+    subline: 현재 회사 · 직함 · 기간       (선택)
+    contact: **전화** {빈칸}   **이메일** {빈칸}   (선택, 한 줄 그대로)
+    photo: 빈칸 | 사진.jpg | 없음   (선택, 기본 '빈칸' = 오른쪽 위 빈 사진 틀)
+    font: 맑은 고딕            (선택, 글꼴)
+    file: 이름_직무_이력서       (선택, 파일 이름. 기본 '이름_이력서')
+    ---
+    ## 섹션                    # 요약, 경력, 프로젝트, 기술 스택, 학력, 자격 등
+    ### 회사 | 직함 | 기간      # 회사(조직) 줄. 기간은 오른쪽 정렬. '회사 | 기간' 2칸도 됨
+    > 한 줄 소개               # 회사 아래 회색 한 줄(선택)
+    #### 그룹                  # '|' 없는 4단계 제목 = 프로젝트 묶음(선택)
+    #### 제목 | 기간            # '|' 있는 4단계 제목 = 프로젝트·트랙
+    프로젝트: ...              # 제목 바로 아래, 첫 글머리표 전의 일반 줄 = 회색 메타 줄
+    - 글머리표                  # **굵게** 가능
+    라벨 :: 값                  # 두 칸 행(기술 스택 등)
+    {빈칸}                      # 밑줄 빈칸(사용자가 채울 자리)
+
+필요: python-docx. 선택: pymupdf(점검·렌더링). PDF는 Windows+Word 또는 LibreOffice.
+"""
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt, RGBColor
+
+HERE = Path(__file__).resolve().parent
+
+# ---- 기본 양식 값 (근거: ../references/format-guide.md)
+STYLE = {
+    'font': '맑은 고딕',          # Windows 기본 한글 글꼴. 받는 쪽에서 깨지지 않는 표준 글꼴
+    'page': (21.0, 29.7),          # A4
+    'margin': (1.6, 1.5, 1.8, 1.8),  # 위, 아래, 왼쪽, 오른쪽(cm)
+    'body': 10,                    # 본문 pt (10pt 미만으로 줄이지 않는다)
+    'leading': 14.5,               # 본문 줄 간격 pt
+    'name': 24, 'headline': 11.5, 'section': 12.5, 'org': 11.5, 'group': 10.5, 'meta': 9,
+    'accent': '183C52',            # 짙은 청색: 이름·섹션 제목·그룹에만
+    'text': '000000', 'sub': '2B3A45', 'grey': '505760', 'rule': 'B7C3CC',
+    # 간격(pt): 묶음 안은 촘촘히, 묶음 사이는 넉넉히. 제목 위 > 제목 아래
+    'gap_section': 16, 'gap_group': 14, 'gap_track': 9, 'gap_bullet': 2,
+}
+BLANK_TOKEN = '{빈칸}'
+BLANK = '\u00a0' * 26   # 줄 끝에서도 밑줄이 남도록 NBSP. 연락처 3칸이 한 줄에 들어가는 길이
+
+
+# ---------------------------------------------------------------- 입력 읽기
+def parse(md):
+    meta, body = {}, md
+    m = re.match(r'^---\s*\n(.*?)\n---\s*\n', md, re.S)
+    if m:
+        for line in m.group(1).splitlines():
+            if ':' in line and not line.lstrip().startswith('#'):
+                k, v = line.split(':', 1)
+                meta[k.strip()] = v.strip()
+        body = md[m.end():]
+    body = re.sub(r'<!--.*?-->', '', body, flags=re.S)   # 여러 줄 주석은 결과물에 넣지 않는다
+    for key in ('name', 'headline'):
+        if not meta.get(key):
+            raise SystemExit(f'머리말에 {key}가 없습니다.')
+
+    blocks = []   # (kind, payload)
+    since_heading = False   # 제목 다음, 첫 글머리표 전인지(메타 줄 판정)
+    for raw in body.splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        if s.startswith('## '):
+            blocks.append(('section', s[3:].strip()))
+            since_heading = False
+        elif s.startswith('### '):
+            parts = [p.strip() for p in s[4:].split('|')]
+            blocks.append(('org', parts))
+            since_heading = True
+        elif s.startswith('#### '):
+            parts = [p.strip() for p in s[5:].split('|')]
+            blocks.append(('track' if len(parts) > 1 else 'group', parts))
+            since_heading = len(parts) > 1
+        elif s.startswith('> '):
+            blocks.append(('note', s[2:].strip()))
+        elif s.startswith('- ') or s.startswith('• '):
+            blocks.append(('bullet', s[2:].strip()))
+            since_heading = False
+        elif ' :: ' in s:
+            label, value = s.split(' :: ', 1)
+            blocks.append(('row', (label.strip(), value.strip())))
+        elif since_heading:
+            blocks.append(('meta', s))
+        else:
+            blocks.append(('para', s))
+    return meta, blocks
+
+
+def plain(text):
+    return re.sub(r'\*\*(.+?)\*\*', r'\1', text).replace(BLANK_TOKEN, '')
+
+
+def flat_values(meta, blocks):
+    vals = list(meta.values())
+    for _, v in blocks:
+        vals += [v] if isinstance(v, str) else list(v)
+    return vals
+
+
+# ---------------------------------------------------------------- DOCX 만들기
+# ---------------------------------------------------------------- 사진 자리
+PHOTO_W, PHOTO_H = 2.7, 3.6   # cm, 증명사진 3:4 비율
+NO_PHOTO = {'없음', 'none', 'no', 'false', '끔'}
+
+
+def blank_photo_png(w=270, h=360):
+    """빈 사진 틀(연회색 바탕 + 회색 테두리) PNG. 외부 라이브러리 없이 만든다.
+    Word에서 이 그림을 오른쪽 클릭 → '그림 바꾸기'로 실제 사진을 넣는다."""
+    import struct
+    import zlib
+    fill, line, bw = (244, 246, 248), (183, 195, 204), 3
+    rows = b''
+    for y in range(h):
+        row = bytearray(b'\x00')
+        for x in range(w):
+            row += bytes(line if (x < bw or y < bw or x >= w - bw or y >= h - bw) else fill)
+        rows += bytes(row)
+
+    def chunk(tag, data):
+        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
+    png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) \
+        + chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b'')
+    return png
+
+
+def add_photo(title_par, meta, text_width, base_dir):
+    """머리말 photo: (없으면 기본) 빈 틀 | 사진 파일 경로 | 없음.
+    오른쪽 위에 떠 있는 그림(텍스트 흐름 밖)으로 넣어 본문 읽기 순서에 끼지 않게 한다."""
+    value = (meta.get('photo') or '빈칸').strip()
+    if value.lower() in NO_PHOTO:
+        return False
+    import io
+    from copy import deepcopy
+    if value == '빈칸':   # 임시 파일 없이 메모리에서 만든다
+        src, descr = io.BytesIO(blank_photo_png()), '사진 자리(그림 바꾸기로 사진 넣기)'
+    else:
+        src = Path(value)
+        if not src.is_absolute():
+            src = base_dir / src
+        if not src.exists():
+            raise SystemExit(f'사진 파일이 없습니다: {src}')
+        src, descr = str(src), f"{meta['name']} 사진"
+    title_par.paragraph_format.right_indent = Cm(PHOTO_W + 0.4)
+    shape = title_par.add_run().add_picture(src, width=Cm(PHOTO_W), height=Cm(PHOTO_H))
+    inline = shape._inline
+    anchor = OxmlElement('wp:anchor')
+    for k, v in {'distT': '0', 'distB': '0', 'distL': '114300', 'distR': '0', 'simplePos': '0',
+                 'relativeHeight': '0', 'behindDoc': '0', 'locked': '0', 'layoutInCell': '1',
+                 'allowOverlap': '1'}.items():
+        anchor.set(k, v)
+    simple = OxmlElement('wp:simplePos')
+    simple.set('x', '0')
+    simple.set('y', '0')
+    anchor.append(simple)
+    for tag, rel, off in (('wp:positionH', 'margin', int(text_width - Cm(PHOTO_W))),
+                          ('wp:positionV', 'paragraph', 0)):
+        pos = OxmlElement(tag)
+        pos.set('relativeFrom', rel)
+        o = OxmlElement('wp:posOffset')
+        o.text = str(off)
+        pos.append(o)
+        anchor.append(pos)
+    anchor.append(deepcopy(inline.find(qn('wp:extent'))))
+    wrap = OxmlElement('wp:wrapSquare')
+    wrap.set('wrapText', 'bothSides')
+    anchor.append(wrap)
+    for tag in ('wp:docPr', 'wp:cNvGraphicFramePr', 'a:graphic'):
+        n = inline.find(qn(tag))
+        if n is not None:
+            anchor.append(deepcopy(n))
+    anchor.find(qn('wp:docPr')).set('descr', descr)
+    inline.getparent().replace(inline, anchor)
+    return True
+
+
+def build(meta, blocks, out_path, st, base_dir=Path('.')):
+    doc = Document()
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = Cm(st['page'][0]), Cm(st['page'][1])
+    sec.top_margin, sec.bottom_margin, sec.left_margin, sec.right_margin = (Cm(v) for v in st['margin'])
+    sec.header_distance = sec.footer_distance = Cm(.7)
+    text_width = sec.page_width - sec.left_margin - sec.right_margin
+    font = meta.get('font') or st['font']
+
+    for style in doc.styles:   # 모든 문자 스타일 글꼴 고정(테마 글꼴 제거)
+        if style.type == 1:
+            style.font.name = font
+            style.font.color.rgb = RGBColor.from_string(st['text'])
+            pr = style.element.get_or_add_rPr()
+            rf = pr.find(qn('w:rFonts'))
+            if rf is None:
+                rf = OxmlElement('w:rFonts')
+                pr.insert(0, rf)
+            for k in ('ascii', 'hAnsi', 'eastAsia', 'cs'):
+                rf.set(qn('w:' + k), font)
+            for k in ('asciiTheme', 'hAnsiTheme', 'eastAsiaTheme', 'cstheme'):
+                rf.attrib.pop(qn('w:' + k), None)
+    normal = doc.styles['Normal']
+    normal.font.size = Pt(st['body'])
+    normal.paragraph_format.line_spacing = Pt(st['leading'])
+    normal.paragraph_format.space_after = Pt(3)
+    normal.paragraph_format.widow_control = True
+    for name, size in [('Title', st['name']), ('Subtitle', st['headline']),
+                       ('Heading 1', st['section']), ('Heading 2', st['org'])]:
+        s = doc.styles[name]
+        s.font.size = Pt(size)
+        s.font.bold = name != 'Subtitle'
+        s.font.italic = False
+        for el in s.element.xpath('./w:rPr/w:spacing | ./w:rPr/w:kern | .//w:pBdr'):
+            el.getparent().remove(el)   # Word 기본 자간·커닝·테두리 제거(한글이 벌어져 보임)
+        s.paragraph_format.space_before = Pt(st['gap_section'] if name == 'Heading 1' else 0)
+        s.paragraph_format.space_after = Pt(6 if name == 'Heading 1' else 2)
+        s.paragraph_format.keep_with_next = True
+        s.paragraph_format.line_spacing = Pt(size + 5)
+    for name in ('Title', 'Heading 1'):
+        doc.styles[name].font.color.rgb = RGBColor.from_string(st['accent'])
+    doc.styles['Subtitle'].font.color.rgb = RGBColor.from_string(st['sub'])
+    doc.styles['Heading 2'].font.color.rgb = RGBColor.from_string(st['text'])
+
+    # 글머리표(편집 가능한 번호 매기기)
+    numroot = doc.part.numbering_part.element
+    ab = OxmlElement('w:abstractNum')
+    ab.set(qn('w:abstractNumId'), '70')
+    lvl = OxmlElement('w:lvl')
+    lvl.set(qn('w:ilvl'), '0')
+    for tag, val in [('start', '1'), ('numFmt', 'bullet'), ('lvlText', '•'), ('lvlJc', 'left')]:
+        el = OxmlElement('w:' + tag)
+        el.set(qn('w:val'), val)
+        lvl.append(el)
+    ppr = OxmlElement('w:pPr')
+    tabs = OxmlElement('w:tabs')
+    tab = OxmlElement('w:tab')
+    tab.set(qn('w:val'), 'num')
+    tab.set(qn('w:pos'), '190')
+    tabs.append(tab)
+    ppr.append(tabs)
+    ind = OxmlElement('w:ind')
+    ind.set(qn('w:left'), '190')
+    ind.set(qn('w:hanging'), '190')
+    ppr.append(ind)
+    lvl.append(ppr)
+    ab.append(lvl)
+    first = numroot.find(qn('w:num'))
+    (first.addprevious if first is not None else numroot.append)(ab)
+    num = OxmlElement('w:num')
+    num.set(qn('w:numId'), '70')
+    aid = OxmlElement('w:abstractNumId')
+    aid.set(qn('w:val'), '70')
+    num.append(aid)
+    numroot.append(num)
+
+    def runs(p, text, size=None, color=None, bold=False, blank=BLANK):
+        """**굵게**와 {빈칸}을 해석해 run으로 넣는다."""
+        for i, part in enumerate(re.split(r'(\*\*.+?\*\*|\{빈칸\})', text)):
+            if not part:
+                continue
+            if part == BLANK_TOKEN:
+                r = p.add_run(blank)
+                r.underline = True
+            elif part.startswith('**') and part.endswith('**'):
+                r = p.add_run(part[2:-2])
+                r.bold = True
+            else:
+                r = p.add_run(part)
+                r.bold = bold or None
+            if size:
+                r.font.size = Pt(size)
+            if color:
+                r.font.color.rgb = RGBColor.from_string(color)
+        return p
+
+    def para(text='', size=None, color=None, bold=False, before=None, after=None, keep=False, style=None,
+             blank=BLANK):
+        p = doc.add_paragraph(style=style)
+        if text:
+            runs(p, text, size, color, bold, blank)
+        if before is not None:
+            p.paragraph_format.space_before = Pt(before)
+        if after is not None:
+            p.paragraph_format.space_after = Pt(after)
+        p.paragraph_format.keep_with_next = keep
+        return p
+
+    def right_period(p, period, size):
+        p.paragraph_format.tab_stops.add_tab_stop(text_width, WD_TAB_ALIGNMENT.RIGHT)
+        r = p.add_run('\t' + period)
+        r.bold = False
+        r.font.size = Pt(size)
+        r.font.color.rgb = RGBColor.from_string(st['grey'])
+
+    def section_title(text):
+        p = doc.add_paragraph(text, 'Heading 1')
+        bdr = OxmlElement('w:pBdr')   # 섹션 제목 아래 얇은 선
+        b = OxmlElement('w:bottom')
+        for k, v in [('val', 'single'), ('sz', '6'), ('space', '2'), ('color', st['rule'])]:
+            b.set(qn('w:' + k), v)
+        bdr.append(b)
+        p._p.get_or_add_pPr().append(bdr)
+
+    # ---- 머리글: 이름 → 직무 한 줄 → 현재 소속(선택) → 연락처(선택)
+    title = doc.add_paragraph(meta['name'], 'Title')
+    has_photo = add_photo(title, meta, text_width, base_dir)
+    p = doc.add_paragraph(meta['headline'], 'Subtitle')
+    p.paragraph_format.space_after = Pt(2)
+    last, height = p, (st['name'] + 5) + (st['headline'] + 5) + 2   # 머리글 높이(pt) 추정
+    if meta.get('subline'):
+        last = para(meta['subline'], size=9.5, color=st['grey'], after=4)
+        height += st['leading'] + 4
+    if meta.get('contact'):
+        # 사진 옆은 줄 폭이 좁으니 연락처 빈칸을 짧게(빈칸 3개가 한 줄에 들어가게)
+        last = para(meta['contact'], after=8, blank='\u00a0' * 18 if has_photo else BLANK)
+        height += st['leading'] + 8
+    if has_photo:   # 사진이 머리글보다 길면 첫 섹션 제목이 사진 옆에 끼지 않게 띄운다
+        need = PHOTO_H / 2.54 * 72 + 6 - height
+        if need > 0:
+            last.paragraph_format.space_after = Pt(last.paragraph_format.space_after.pt + need)
+
+    # ---- 본문
+    order = []
+    first_in_section = True
+    nxt =[b[0] for b in blocks[1:]] + [None]
+    for (kind, val), following in zip(blocks, nxt):
+        keep_bullet = following == 'bullet'
+        if kind == 'section':
+            section_title(val)
+            order.append(val)
+            first_in_section = True
+            continue
+        if kind == 'org':
+            p = doc.add_paragraph(style='Heading 2')
+            if not first_in_section:   # 두 번째 회사부터 위 간격
+                p.paragraph_format.space_before = Pt(st['gap_section'])
+            runs(p, val[0])
+            if len(val) > 2:   # 회사 | 직함 | 기간
+                right_period(p, val[-1], 9.5)
+                if val[1]:
+                    para(val[1], size=9.5, color=st['grey'], after=2, keep=True)
+            elif len(val) == 2:
+                right_period(p, val[1], 9.5)
+        elif kind == 'note':
+            para(val, size=9.5, color=st['grey'], after=4, keep=True)
+        elif kind == 'group':
+            para(val[0], bold=True, size=st['group'], color=st['accent'],
+                 before=st['gap_group'] if not first_in_section else 6, after=3, keep=True)
+        elif kind == 'track':
+            p = para(val[0], bold=True, before=st['gap_track'] if not first_in_section else 0, after=1, keep=True)
+            right_period(p, val[-1], 9)
+        elif kind == 'meta':
+            para(val, size=st['meta'], color=st['grey'], after=1, keep=True)
+        elif kind == 'bullet':
+            p = para(val, after=st['gap_bullet'], keep=keep_bullet)
+            numpr = p._p.get_or_add_pPr().get_or_add_numPr()
+            numpr.get_or_add_ilvl().val = 0
+            numpr.get_or_add_numId().val = 70
+            p.paragraph_format.keep_together = True
+        elif kind == 'row':
+            p = para(after=2, keep=following == 'row')
+            p.paragraph_format.tab_stops.add_tab_stop(Cm(2.4))
+            p.paragraph_format.left_indent = Cm(2.4)
+            p.paragraph_format.first_line_indent = Cm(-2.4)
+            runs(p, f'**{val[0]}**\t{val[1]}')
+        elif kind == 'para':
+            para(val, after=2)
+        first_in_section = False
+
+    # ---- 바닥글: 이름 · 쪽/전체
+    footer = sec.footer.paragraphs[0]
+    footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    footer.add_run(f"{meta['name']}  ·  ").font.size = Pt(8)
+    for instr, sep in [('PAGE', ' / '), ('NUMPAGES', '')]:
+        f = OxmlElement('w:fldSimple')
+        f.set(qn('w:instr'), instr)
+        footer._p.append(f)
+        if sep:
+            footer.add_run(sep).font.size = Pt(8)
+
+    cp = doc.core_properties
+    cp.title = f"{meta['name']} 이력서"
+    cp.subject = meta['headline']
+    cp.author = cp.last_modified_by = meta['name']
+    cp.comments = ''
+    cp.created = cp.modified = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    doc.save(out_path)
+    return order
+
+
+# ---------------------------------------------------------------- PDF
+def export_pdf(docx_path, final_pdf, how):
+    # 임시 이름으로 만든 뒤 성공했을 때만 바꿔 끼운다(실패해도 기존 PDF가 남게)
+    pdf_path = final_pdf.with_name(final_pdf.stem + '.building.pdf')
+    if pdf_path.exists():
+        pdf_path.unlink()
+    result = _export(docx_path, pdf_path, how)
+    if pdf_path.exists():
+        pdf_path.replace(final_pdf)
+    return result
+
+
+def _export(docx_path, pdf_path, how):
+    tried = []
+    if how in ('auto', 'word') and sys.platform == 'win32':
+        cmd = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+               str(HERE / 'export_pdf_word.ps1'), '-InputDocx', str(docx_path), '-OutputPdf', str(pdf_path)]
+        for attempt in range(2):   # Word를 연달아 띄우면 COM이 한 번 실패할 때가 있어(0x80080005) 한 번 더
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
+            if r.returncode == 0 and pdf_path.exists():
+                return 'Word'
+            if attempt == 0:
+                import time
+                time.sleep(3)
+        tried.append(f'Word 실패: {r.stdout.strip()} {r.stderr.strip()}'[:300])
+    if how in ('auto', 'libreoffice'):
+        exe = shutil.which('soffice') or shutil.which('libreoffice')
+        for cand in (r'C:\Program Files\LibreOffice\program\soffice.exe',
+                     '/Applications/LibreOffice.app/Contents/MacOS/soffice'):
+            if not exe and Path(cand).exists():
+                exe = cand
+        if exe:
+            subprocess.run([exe, '--headless', '--convert-to', 'pdf', '--outdir', str(pdf_path.parent),
+                            str(docx_path)], capture_output=True, timeout=240)
+            made = pdf_path.parent / (docx_path.stem + '.pdf')
+            if made.exists() and made != pdf_path:
+                made.replace(pdf_path)
+            if pdf_path.exists():
+                return 'LibreOffice'
+            tried.append('LibreOffice 변환 실패')
+        else:
+            tried.append('LibreOffice 없음')
+    return None if how == 'none' else ('; '.join(tried) or '변환기 없음')
+
+
+# ---------------------------------------------------------------- 점검
+def lint(meta, blocks):
+    """format-guide.md 5절(날짜)·2절(채용절차법 항목) 점검. 경고만 낸다."""
+    notes = []
+    periods = {'회사 줄': [v[-1] for k, v in blocks if k == 'org' and len(v) > 1],
+               '프로젝트 줄': [v[-1] for k, v in blocks if k == 'track']}
+    seps, nows, ym_seps = set(), set(), set()
+    for level, items in periods.items():
+        grains = {('월' if re.search(r'\d{4}\.\d{1,2}', p) else '연도') for p in items}
+        if len(grains) > 1:
+            notes.append(f'주의: {level} 날짜에 연도만/연월이 섞임 {items}')
+        for p in items:
+            # 기간 구분: '~'·'–'·'—'는 어디서나, '-'는 앞뒤 공백이 있을 때만(2023-01 같은 연월 표기와 구분)
+            seps.update(s.strip() for s in re.findall(r'\s-\s|[~–—]', p))
+            ym_seps.update(re.findall(r'\d{4}([./-])\d{1,2}(?!\d)', p))
+            nows.update(re.findall(r'현재|재직 ?중|Present', p))
+    if len(seps) > 1:
+        notes.append(f'주의: 기간 구분 기호가 섞임 {sorted(seps)} (하나로 통일)')
+    if len(ym_seps) > 1:
+        notes.append(f'주의: 연월 구분 기호가 섞임 {sorted(ym_seps)} (예: 2023.04 하나로 통일)')
+    if len(nows) > 1:
+        notes.append(f'주의: 재직 중 표기가 섞임 {sorted(nows)} (하나로 통일)')
+    text = ' '.join(flat_values(meta, blocks))
+    # 항목 칸으로 쓰인 경우만 잡는다(예: '신장: 175', '혼인 여부'). '매출 신장 20%' 같은 말은 넘긴다
+    banned = re.findall(r'(?:신장|키)\s*[:：]?\s*\d{3}\s*(?:cm)?|체중\s*[:：]?\s*\d|혼인|결혼 ?여부|본적|'
+                        r'출신 ?지역|가족 ?관계|재산\s*[:：]', text)
+    if banned:
+        notes.append(f'주의: 채용절차법상 요구 금지 항목으로 보이는 말 {sorted(set(banned))} (format-guide 2절)')
+    odd = [v for v in flat_values(meta, blocks) if v.count('**') % 2]
+    if odd:
+        notes.append(f'주의: 짝이 맞지 않는 ** 가 있어 그대로 찍힘 {odd[:3]}')
+    return notes
+
+
+def check(pdf_path, blocks, order, render_dir):
+    try:
+        import pymupdf
+    except ImportError:
+        return ['pymupdf 없음: PDF 점검·렌더링 건너뜀']
+    doc = pymupdf.open(pdf_path)
+    text = ''.join(page.get_text() for page in doc)
+    flat = re.sub(r'\s', '', text)
+    notes = [f'쪽수 {len(doc)}']
+    if len(doc) > 2:
+        notes.append('주의: 2쪽 초과(경력 5년 미만이면 1~2쪽 권장, 자세한 내용은 경력기술서로)')
+    bullets = [plain(v) for k, v in blocks if k == 'bullet']
+    missing = [b for b in bullets if re.sub(r'\s', '', b) not in flat]
+    notes.append(f'글머리표 {len(bullets)}개 중 PDF에 없는 것 {len(missing)}개')
+    notes += [f'  누락: {m}' for m in missing]
+    idx = [flat.find(re.sub(r'\s', '', h)) for h in order]
+    notes.append('섹션 읽기 순서 ' + ('정상' if all(i >= 0 for i in idx) and idx == sorted(idx) else f'이상 {order} {idx}'))
+    left = re.findall(r'\[확인 필요[^\]]*\]|\[X\]|\[TODO[^\]]*\]', text)
+    if left:
+        notes.append(f'주의: 제출본에 자리표시가 남음 {left}')
+    if render_dir:
+        render_dir.mkdir(parents=True, exist_ok=True)
+        for old in render_dir.glob('page-*.png'):
+            old.unlink()
+        for i, page in enumerate(doc):
+            page.get_pixmap(dpi=110).save(render_dir / f'page-{i + 1}.png')
+        notes.append(f'렌더링: {render_dir}')
+    return notes, bool(missing)
+
+
+def main():
+    ap = argparse.ArgumentParser(description='resume-kit 기본 양식 빌드')
+    ap.add_argument('source', type=Path)
+    ap.add_argument('--out-dir', type=Path)
+    ap.add_argument('--pdf', choices=['auto', 'word', 'libreoffice', 'none'], default='auto')
+    ap.add_argument('--render', action='store_true', help='PDF 쪽마다 PNG를 <out-dir>/_render 에 저장')
+    a = ap.parse_args()
+
+    source = a.source.resolve()   # Word는 상대 경로를 자기 작업 폴더 기준으로 찾으므로 절대 경로로
+    meta, blocks = parse(source.read_text(encoding='utf-8-sig'))   # BOM 있는 UTF-8도 받는다
+    out = (a.out_dir or source.parent).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    # 파일명: 공백·괄호·경로 구분자 없이(format-guide 7절). 출력 폴더 밖에 쓰지 않는다
+    stem = re.sub(r'[\s()\[\]{}/\\:*?"<>|]+|\.\.', '', meta.get('file') or f"{meta['name']}_이력서") or '이력서'
+    docx_path, pdf_path = out / f'{stem}.docx', out / f'{stem}.pdf'
+    order = build(meta, blocks, docx_path, STYLE, source.parent)
+    print(f'DOCX: {docx_path}')
+    blanks = sum(v.count(BLANK_TOKEN) for v in flat_values(meta, blocks))
+    if blanks:
+        print(f'빈칸 {blanks}곳: 제출 전에 채운다')
+    if (meta.get('photo') or '빈칸').strip() == '빈칸':
+        print('사진 자리: 빈 틀. 제출 전에 Word에서 그림 바꾸기로 사진을 넣거나, 사진을 받지 않는 곳이면 photo: 없음')
+    for n in lint(meta, blocks):
+        print(n)
+    how = export_pdf(docx_path, pdf_path, a.pdf)
+    if how in ('Word', 'LibreOffice'):   # 이번에 새로 만든 PDF만 점검(실패 시 남은 예전 PDF는 점검하지 않음)
+        print(f'PDF: {pdf_path} ({how})')
+        result = check(pdf_path, blocks, order, out / '_render' if a.render else None)
+        notes, bad = result if isinstance(result, tuple) else (result, False)
+        print('\n'.join(notes))
+        sys.exit(1 if bad else 0)
+    elif how:
+        print(f'PDF 만들지 못함: {how}')
+        if pdf_path.exists():
+            print(f'주의: {pdf_path.name}는 예전 판이다(이번 DOCX와 다를 수 있음)')
+        sys.exit(2)
+
+
+if __name__ == '__main__':
+    main()

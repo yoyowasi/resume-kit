@@ -15,6 +15,9 @@
 | `hiring-sim-resume-redteam` | 면접관 시점 감점 포인트, 수치·GitHub·블로그 대조 |
 | `company-research` | 한 회사·직무 분석, 적합도, "이미 팀원처럼" 준비 |
 | `mock-interview` | 인성·PT·토론·AI역량·기술·임원·컬처핏 모의면접 |
+| `resume-format` | 이력서 기본 양식. Markdown 내용을 DOCX·PDF로 만들고 렌더링·자동 점검 |
+
+`modules/resume-format/references/format-guide.md`에는 국내 18곳·해외 8곳(채용 플랫폼, 매거진, 공공 자료, Jake's Resume·Awesome-CV·RenderCV·Tech Interview Handbook 등)을 확인해 정한 양식 규칙과 출처가 있다.
 
 `common/borrowed-practices.md`에는 별 많은 이력서 도구(career-ops, Reactive Resume, Resume-Matcher 등)에서 가져온 검토 보강 규칙이 출처와 함께 있다.
 
@@ -41,6 +44,7 @@
 - "면접관 시점으로 감점 포인트 찾아줘"
 - "카카오 백엔드 기업 분석해줘"
 - "기술 면접 모의면접 하자"
+- "이 내용으로 이력서 PDF 만들어줘" (`resume-format`: `templates/resume.template.md` 형식으로 입력 파일을 쓰고 `scripts/build_resume.py`로 빌드. Python `python-docx`, 점검용 `pymupdf`, PDF 변환은 Windows Word 또는 LibreOffice 필요)
 
 ## 동작 메모
 

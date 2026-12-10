@@ -1,7 +1,7 @@
 {
   "name": "resume-kit",
   "version": "1.0.0",
-  "description": "한국어 이력서·자기소개서 첨삭, 공고 맞춤, 스크리닝 시뮬레이션, 레드팀, 기업 분석, 모의면접을 묶은 스킬. 지어낸 수치는 넣지 않는다.",
+  "description": "한국어 이력서·자기소개서 첨삭, 공고 맞춤, 스크리닝 시뮬레이션, 레드팀, 기업 분석, 모의면접, 이력서 기본 양식(DOCX·PDF 만들기)을 묶은 스킬. 지어낸 수치는 넣지 않는다.",
   "author": { "name": "yoyowasi" },
   "repository": "https://github.com/yoyowasi/resume-kit",
   "license": "MIT",
