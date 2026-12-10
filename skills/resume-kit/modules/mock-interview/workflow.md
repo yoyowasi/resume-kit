@@ -101,7 +101,7 @@ metadata:
 - 2-3문항을 진행한 뒤 자연스럽게 "어느 기업을 준비 중이신가요?"로 맥락을 보강하고, 이후 질문부터 기업 맞춤으로 전환합니다.
 - 캐시·자소서·프로필이 하나라도 있으면 아래 기존 Phase 1 흐름(자동 감지 + 추천)을 그대로 따릅니다.
 - "준비된 자료가 없어 진행할 수 없다" 같은 한계 노출 문구는 쓰지 않습니다. 필요한 자료는 진행 중 자연스럽게 요청합니다 (가드레일 §2).
-- no-arg 시작은 정상 진입 경로입니다. 감지 직후 skill-usage.jsonl에 `detected` 이벤트를 `no_arg:true`로 기록합니다:
+- no-arg 시작은 정상 진입 경로입니다. 감지 직후 skill-usage.jsonl에 `detected` 이벤트를 `no_arg:true`로 기록합니다(로컬 사용 기록일 뿐이며, `env.sh`가 없으면 이 단계는 건너뛴다):
 
 ```bash
 . "${JOBSTACK_STATE_DIR:-$HOME/.jobstack}/env.sh"
@@ -181,7 +181,7 @@ AskUserQuestion으로 면접 강도를 선택합니다:
 4. **defense-map** (이 묶음에는 `jobstack-defense-map.mjs`가 없으므로 `$_JS_STATE/defense-maps/` 파일이 있을 때만 직접 Read하고, 없으면 건너뛴다): `$_JS_STATE/defense-maps/`
    - review/cover-letter가 산출한 미끼 문장↔예상 꼬리질문 인벤토리(YAML). 데이터 계약은 `${CLAUDE_SKILL_DIR}/modules/mock-interview/references/defense-map-schema.md` 참조
    - 파일이 있으면 `defense_status`가 `weak`·`unprepared`인 항목 위주로 1500자 이내만 읽어 미끼 질문(40%)에 반영하고, 없으면 자소서 직접 추출로 진행합니다
-5. **경험 카드** (있으면): `"$_JS_BIN/jobstack-exp.mjs" list`(무필터)·`show <id>` (env.sh 소싱 후)로 전체 카드의 `change`·`numbers`를 답변 골자·수치 검증 질문의 근거로 쓰고, 이어서 `list --company <회사명>`으로 지원 기업과 일치하는 `apply_plans`(입사 후 적용 문장)가 있는 카드만 추려 "입사하면 이 경험을 어떻게 쓰겠나" 류 질문·답변 평가의 근거로 씁니다 — 필터 결과가 0장이어도 무필터 카드는 그대로 씁니다(`references/experience-card-schema.md` 계약).
+5. **경험 카드** (이 묶음에는 `jobstack-exp.mjs`가 없으므로 `$_JS_STATE/profiles/experiences.yaml` 파일이 있을 때만 직접 Read하고, 없으면 건너뛴다. 아래는 원본 jobstack이 설치된 환경의 방법이다): `"$_JS_BIN/jobstack-exp.mjs" list`(무필터)·`show <id>` (env.sh 소싱 후)로 전체 카드의 `change`·`numbers`를 답변 골자·수치 검증 질문의 근거로 쓰고, 이어서 `list --company <회사명>`으로 지원 기업과 일치하는 `apply_plans`(입사 후 적용 문장)가 있는 카드만 추려 "입사하면 이 경험을 어떻게 쓰겠나" 류 질문·답변 평가의 근거로 씁니다 — 필터 결과가 0장이어도 무필터 카드는 그대로 씁니다(`references/experience-card-schema.md` 계약).
 
 **질문 세트 구성 원칙:**
 

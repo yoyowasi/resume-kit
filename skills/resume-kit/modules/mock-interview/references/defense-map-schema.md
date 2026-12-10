@@ -4,7 +4,7 @@
 
 - **산출**: cover-letter (첨삭 완료 시), review (통합 리뷰 Phase 4), career-history (경력기술서 미끼 포인트 표시 시 — 선택)
 - **소비**: mock-interview (개인화 질문 소스), retro (방어 준비율 집계 — 선택)
-- 예시 파일: templates/defense-map-example.yaml
+- 예시 파일: 원본 jobstack의 `templates/defense-map-example.yaml` (이 묶음에는 포함되지 않음)
 
 ---
 
