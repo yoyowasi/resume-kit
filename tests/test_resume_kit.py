@@ -109,8 +109,12 @@ photo: square.png
 
 #### 프로젝트 A | 2024.01 ~ 2025.01
 기술: Java, Spring Boot
+링크: github.com/test-user/cli
 - 첫 번째 불릿
 - 두 번째 불릿
+
+### 이전 회사 | 백엔드 개발자 | 2022.01 ~ 2023.02
+- 이전 경력 불릿
 
 ## 기술 스택
 
@@ -130,20 +134,42 @@ photo: square.png
             build_resume.build(meta, blocks, docx_path, build_resume.STYLE, tmp_path)
 
             doc = Document(docx_path)
-            # Normal autoSpaceDE/DN disabled
+            # Normal autoSpaceDE/DN disabled & charcoal text color 1A1D21
             nppr = doc.styles['Normal'].element.pPr
             self.assertIsNotNone(nppr.find(qn('w:autoSpaceDE')))
             self.assertEqual(nppr.find(qn('w:autoSpaceDE')).get(qn('w:val')), '0')
             self.assertEqual(nppr.find(qn('w:autoSpaceDN')).get(qn('w:val')), '0')
+            self.assertEqual(str(doc.styles['Normal'].font.color.rgb), '1A1D21')
+            self.assertEqual(doc.styles['Heading 2'].font.size.pt, 12)
+            self.assertEqual(str(doc.styles['Heading 2'].font.color.rgb), '111827')
 
             # Name quote stripped & Title has no quotes
             self.assertEqual(doc.paragraphs[0].text, '김테스트')
 
-            # Contact paragraph uses 9pt, #2B3A45, and NBSP after bold label
-            contact_p = next(p for p in doc.paragraphs if '010-1234-5678' in p.text)
-            self.assertIn('GitHub\u00a0github.com/test-user', contact_p.text)
+            # Contact paragraph uses 9pt, #2B3A45, NBSP after bold label, and clickable hyperlinks without underline
+            contact_p = next(p for p in doc.paragraphs if '010-1234-5678' in ''.join(p._p.itertext()))
+            self.assertIn('GitHub\u00a0github.com/test-user', ''.join(contact_p._p.itertext()))
             self.assertEqual(contact_p.runs[0].font.size.pt, 9)
             self.assertEqual(str(contact_p.runs[0].font.color.rgb), '2B3A45')
+            hl_uris = [
+                doc.part.rels[el.get(qn('r:id'))].target_ref
+                for p in doc.paragraphs
+                for el in p._p.findall(qn('w:hyperlink'))
+            ]
+            self.assertIn('mailto:test@example.com', hl_uris)
+            self.assertIn('https://github.com/test-user', hl_uris)
+            self.assertIn('https://blog.example.com', hl_uris)
+            self.assertIn('https://github.com/test-user/cli', hl_uris)
+            for u_el in doc.paragraphs[0]._p.getparent().xpath('.//w:hyperlink//w:u'):
+                self.assertEqual(u_el.get(qn('w:val')), 'none')
+
+            # 1st company has no top border; 2nd company has hairline #E2E8EE top border
+            org1 = next(p for p in doc.paragraphs if p.text.startswith('한빛소프트웨어'))
+            org2 = next(p for p in doc.paragraphs if p.text.startswith('이전 회사'))
+            self.assertFalse(org1._p.xpath('./w:pPr/w:pBdr/w:top'))
+            top_b = org2._p.xpath('./w:pPr/w:pBdr/w:top')
+            self.assertTrue(top_b)
+            self.assertEqual(top_b[0].get(qn('w:color')).upper(), 'E2E8EE')
 
             # Backticks stripped in body
             all_text = '\n'.join(p.text for p in doc.paragraphs)
@@ -178,6 +204,16 @@ photo: square.png
                 self.assertEqual(len(extents), 1)
                 self.assertEqual(extents[0].attrib['cx'], extents[0].attrib['cy'])
 
+                # Muted grey bullet dot in numbering.xml
+                num_xml = ET.fromstring(z.read('word/numbering.xml'))
+                lvl70 = next(
+                    ab for ab in num_xml.findall('.//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}abstractNum')
+                    if ab.get(qn('w:abstractNumId')) == '70'
+                )
+                b_col = lvl70.find('.//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}color')
+                self.assertIsNotNone(b_col)
+                self.assertEqual(b_col.get(qn('w:val')).upper(), '505760')
+
                 # Footer: titlePg enabled, no fldSimple, uniform 8pt (sz=16) and grey 505760
                 self.assertTrue(doc.sections[0].different_first_page_header_footer)
                 footer_xml = ET.fromstring(z.read('word/footer1.xml'))
@@ -203,6 +239,28 @@ photo: square.png
                 cx, cy = int(ext.attrib['cx']), int(ext.attrib['cy'])
                 self.assertAlmostEqual(cy / cx, 2.0, places=2)
                 self.assertLessEqual(cy, int(3.6 * 360000) + 100)
+
+    def test_resolve_font_priority_and_override(self):
+        self.assertEqual(
+            build_resume.resolve_font(None, {'notosanskr', 'malgungothic'}),
+            ('Noto Sans KR', True, False),
+        )
+        self.assertEqual(
+            build_resume.resolve_font('', {'pretendard', 'notosanskr'}),
+            ('Pretendard', True, False),
+        )
+        self.assertEqual(
+            build_resume.resolve_font(None, set()),
+            ('맑은 고딕', True, False),
+        )
+        self.assertEqual(
+            build_resume.resolve_font('맑은 고딕', {'pretendard', 'malgungothic'}),
+            ('맑은 고딕', False, False),
+        )
+        self.assertEqual(
+            build_resume.resolve_font(' 없는폰트 ', {'malgungothic'}),
+            ('없는폰트', False, True),
+        )
 
     def test_lint_ignores_blank_and_handles_hyphen_dates(self):
         md = """---
@@ -245,13 +303,25 @@ headline: 백엔드 개발자
             page_count = int(notes[0].split()[1])
             if how == 'Word':
                 self.assertEqual(page_count, 1, f'Template should fit 1 page in Word: {notes}')
+                # Explicit Malgun Gothic fallback must also fit cleanly on 1 page
+                mg_meta = {**meta, 'font': '맑은 고딕'}
+                mg_docx = tmp_path / 'tpl_mg.docx'
+                mg_pdf = tmp_path / 'tpl_mg.pdf'
+                build_resume.build(mg_meta, blocks, mg_docx, build_resume.STYLE, tmp_path)
+                build_resume.export_pdf(mg_docx, mg_pdf, exporter)
+                mg_notes, mg_bad = build_resume.check(mg_pdf, blocks, order, None)
+                self.assertFalse(mg_bad, mg_notes)
+                self.assertEqual(int(mg_notes[0].split()[1]), 1, mg_notes)
             else:
                 self.assertLessEqual(page_count, 2)
 
-            # Summary mentioning "기술 스택" & "경력" must NOT trigger false positive order failure
+            # Summary mentioning "기술 스택" & "경력" must NOT trigger false positive order failure,
+            # and PDF must contain real clickable link annotations + heading bookmarks (Word)
             edge_md = """---
 name: 김테스트
 headline: 백엔드 개발자
+contact: **이메일** test@example.com
+links: **GitHub** github.com/test-user
 photo: 없음
 ---
 
@@ -262,6 +332,8 @@ photo: 없음
 ## 경력
 
 ### 한빛소프트웨어 | 백엔드 개발자 | 2023.03 ~ 현재
+#### 프로젝트 A | 2024.01 ~ 2025.01
+링크: https://github.com/test-user/cli
 - 서비스 개발
 
 ## 기술 스택
@@ -276,10 +348,17 @@ photo: 없음
             ed_docx = tmp_path / 'edge.docx'
             ed_pdf = tmp_path / 'edge.pdf'
             ed_order = build_resume.build(em, eb, ed_docx, build_resume.STYLE, tmp_path)
-            build_resume.export_pdf(ed_docx, ed_pdf, exporter)
+            ed_how = build_resume.export_pdf(ed_docx, ed_pdf, exporter)
             ed_notes, ed_bad = build_resume.check(ed_pdf, eb, ed_order, None)
             self.assertFalse(ed_bad)
             self.assertIn('섹션 읽기 순서 정상', ed_notes)
+            import pymupdf
+            with pymupdf.open(ed_pdf) as pdf_doc:
+                uris = [lk.get('uri', '') for pg in pdf_doc for lk in pg.get_links()]
+                self.assertIn('mailto:test@example.com', uris)
+                self.assertTrue(any('github.com/test-user' in u for u in uris), uris)
+                if ed_how == 'Word':
+                    self.assertGreaterEqual(len(pdf_doc.get_toc()), 4)
 
 
 class RegressionTests(unittest.TestCase):

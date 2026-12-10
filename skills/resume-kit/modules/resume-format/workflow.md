@@ -9,6 +9,7 @@
 ## 준비물
 
 - Python 3.10 이상과 `python-docx`. 점검·렌더링에는 `pymupdf`. 설치는 사용자 환경 규칙을 따른다(가상환경 권장: `python -m venv .venv` 후 `pip install python-docx pymupdf`).
+- 글꼴: PDF 제출 기준으로 시스템에 있는 `Pretendard → Noto Sans KR → 맑은 고딕 → NanumGothic` 중 하나를 자동 선택한다. DOCX 편집본을 외부에 전달할 때는 머리말 `font: 맑은 고딕`을 지정한다.
 - PDF 변환: Windows는 Microsoft Word(자동), 그 밖에는 LibreOffice(`soffice`). 둘 다 없으면 DOCX만 만들고 그렇다고 알린다.
 
 ## 절차
