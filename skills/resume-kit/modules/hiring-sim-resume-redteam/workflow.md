@@ -59,7 +59,7 @@ triggers:
 이력서에 GitHub 링크가 있으면 **실제 코드를 읽어** 주장과 대조한다. **프로젝트 옆에 첨부된 링크를 그대로 따라간다 — 대개 조직(팀) 레포다.** 개인 계정 레포 목록·이름 검색이 아니라 **첨부 링크 자체가 정답**(개인 계정엔 팀 프로젝트가 없다). PDF면 텍스트에 URL이 안 보여도 **하이퍼링크 annotation을 추출**한다(PyMuPDF `page.get_links()`의 `uri`). 단, 파일을 하나씩 열지 않는다 — 아래 순서로 타겟 검색해 빠르고 토큰 효율적으로 해당 부분만 본다.
 
 **효율적 코드 탐색 (clone → 검색 → 해당 부분만 읽기)**
-1. **얕은 클론 1회**: `git clone --depth 1 --filter=blob:none <repo> /tmp/rt-<name>` — URL로 파일을 하나씩 읽는 것보다 압도적으로 빠르고 싸다. (기여도 확인이 필요하면 `--filter` 없이 얕은 히스토리로.)
+1. **얕은 클론 1회**: `git clone --depth 1 --filter=blob:none <repo> <임시폴더>/rt-<name>` (OS·세션 임시 폴더에 받고 끝나면 삭제) — URL로 파일을 하나씩 읽는 것보다 압도적으로 빠르고 싸다. (기여도 확인이 필요하면 `--filter` 없이 얕은 히스토리로.)
 2. **구조 먼저**: `find`/트리·README로 모듈·서비스 경계만 잡아 "어디 있을지"를 좁힌다(전수 읽기 X).
 3. **주장 → 키워드 타겟 `search`(ripgrep)**: 이력서 주장에서 심볼·용어를 뽑아 검색해 **파일:라인 히트만** 얻는다. 예) SAGA→`Saga|orchestrat|compensat`, 멱등성→`idempoten|dedup|processed_event`, 분산락→`SETNX|Redisson|distributed.?lock|\.lua`, 서킷브레이커→`CircuitBreaker|resilience4j`, 어노테이션 `@Transactional|@KafkaListener`.
 4. **히트 주변만 `read`**: 매치된 파일의 **해당 라인 범위만** 읽는다(전체 파일 X).
@@ -200,8 +200,8 @@ triggers:
 ## 연결 스킬
 | 스킬 | 관계 |
 |------|------|
-| `cartesian-doubt` | 이 스킬의 추론 엔진(의심 사다리 + 네 규칙 + evil-demon). 더 깊은 검증 시 참조 |
+| `cartesian-doubt` | 이 스킬의 추론 엔진(의심 사다리 + 네 규칙 + evil-demon). 이 묶음에는 별도 스킬로 미포함이므로 이 파일 본문 규칙만 사용 |
 | `hiring-sim-resume-review` | 합격/탈락 스크리닝. 이 스킬과 2단 구성(스크리닝 → 감점 적발) |
-| `hiring-sim-portfolio-redteam` | 포트폴리오 감점 적발. 이력서+포폴 세트로 |
+| `hiring-sim-portfolio-redteam` | 포트폴리오 감점 적발 (이 묶음 미포함) |
 | `hiring-prep-doc-feedback` | 초안 단계 방향 잡기(감점 적발은 완성본 대상) |
-| `hiring-sim-interview` | 여기서 나온 ▶후속질문을 실제 면접 시뮬레이션 문항으로 |
+| `hiring-sim-interview` | 후속질문 기반 면접 시뮬레이션 (이 묶음 미포함; 이 묶음에서는 `mock-interview` 모듈 사용) |

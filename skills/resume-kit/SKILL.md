@@ -39,13 +39,13 @@ argument-hint: "[첨삭|맞춤|피드백|스크리닝|레드팀|기업분석|모
 | 모의면접, 면접 연습 | `modules/mock-interview/workflow.md` | 인성·PT·토론·AI역량·기술·임원·컬처핏 7개 모드 |
 | 이력서 파일 만들기, 양식, DOCX·PDF | `modules/resume-format/workflow.md` | 내용을 기본 양식(1단, 국내외 개발자 이력서 관행 기반)의 DOCX·PDF로 만들고 렌더링 점검 |
 
-이력서 점수·합격 가능성은 사용자가 스크리닝 시뮬레이션(`hiring-sim-resume-review`)을 고른 경우에만 낸다. 첨삭·맞춤·피드백·레드팀은 점수 대신 지적과 질문으로 답한다. `company-research`의 기업 적합도 점수와 `mock-interview`의 면접 총점은 각 모듈 규칙대로 낸다.
+이력서 점수·합격 가능성은 사용자가 스크리닝 시뮬레이션(`hiring-sim-resume-review`)을 고른 경우에만 낸다. 첨삭·맞춤·피드백·레드팀은 점수 대신 지적과 질문으로 답한다. `company-research`의 기업 적합도 점수와 `mock-interview`의 면접 총점은 각 모듈 규칙대로 낸다. `resume-line-review`나 `resume-tailor`로 다듬기가 끝나면 `resume-format`으로 DOCX·PDF 파일을 만들 수 있다.
 
 ## 모듈 안의 다른 스킬 이름
 
 모듈 본문은 원래 따로 있던 스킬이라 서로를 옛 이름으로 부른다. 이 묶음에서는 같은 이름의 모듈로 읽는다: `resume-line-review`, `resume-tailor`, `hiring-prep-doc-feedback`, `hiring-sim-resume-review`, `hiring-sim-resume-redteam`, `company-research`, `mock-interview`.
 
-다음은 이 묶음에 없다: `/job_search`, `/strategy`, `/salary`, `/cover_letter`, `experience-bank`, `job-description-analyzer`, `cartesian-doubt`, jobstack `bin/` 스크립트(`jobstack-view`, `jobstack-exp.mjs`, `jobstack-defense-map.mjs`, `jobstack-netpay`, `jobstack-learn`, `jobstack-cron`, `fetch-jobs.mjs`, `is-fetch.py`, `bin/data/*` 등. preamble이 `_JS_BIN=unresolved`로 알려 준다). 모듈이 이것들을 부르는 단계는 건너뛰고, 필요한 자료는 사용자에게 요청한다.
+다음은 이 묶음에 없다: `/job_search`, `/strategy`, `/salary`, `/cover_letter`, `/retro`, `experience-bank`, `job-description-analyzer`, `cartesian-doubt`, `hiring-sim-portfolio-redteam`, `hiring-sim-interview`, jobstack `bin/` 스크립트(`jobstack-view`, `jobstack-exp.mjs`, `jobstack-defense-map.mjs`, `jobstack-netpay`, `jobstack-learn`, `jobstack-cron`, `fetch-jobs.mjs`, `is-fetch.py`, `bin/data/*` 등. preamble이 `_JS_BIN=unresolved`로 알려 준다). 모듈이 이것들을 부르는 단계는 건너뛰고, 필요한 자료는 사용자에게 요청한다.
 
 ## 상태 파일
 

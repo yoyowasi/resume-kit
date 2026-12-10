@@ -178,11 +178,9 @@ AskUserQuestion으로 면접 강도를 선택합니다:
    - 경력 수준에 따른 난이도 조절 (신입/경력)
    - 강점/약점 기반 질문 비율 조절
 
-4. **defense-map** (있으면 미끼 질문 1순위 소스): `$_JS_STATE/defense-maps/`
+4. **defense-map** (이 묶음에는 `jobstack-defense-map.mjs`가 없으므로 `$_JS_STATE/defense-maps/` 파일이 있을 때만 직접 Read하고, 없으면 건너뛴다): `$_JS_STATE/defense-maps/`
    - review/cover-letter가 산출한 미끼 문장↔예상 꼬리질문 인벤토리(YAML). 데이터 계약은 `${CLAUDE_SKILL_DIR}/modules/mock-interview/references/defense-map-schema.md` 참조
-   - `"$_JS_BIN/jobstack-defense-map.mjs" show --company <회사명> --max-chars 1500` (env.sh 소싱 후)로 회사명 느슨 매칭·**최신 파일 1개**·weak/unprepared 우선·1500자 제한을 한 번에 적용해 읽고, 미끼 질문(40%)의 **1순위 소스**로 사용합니다. 자소서 직접 추출은 폴백으로 둡니다
-   - `defense_status`가 `weak`·`unprepared`인 항목을 먼저 출제하고, 주입 분량은 1500자 이내로 제한합니다
-   - **파싱 실패·형식 불일치 시 오류를 노출하지 않고 조용히 자소서 추출 폴백으로 진행**합니다 (파일 부재도 계약 위반이 아님)
+   - 파일이 있으면 `defense_status`가 `weak`·`unprepared`인 항목 위주로 1500자 이내만 읽어 미끼 질문(40%)에 반영하고, 없으면 자소서 직접 추출로 진행합니다
 5. **경험 카드** (있으면): `"$_JS_BIN/jobstack-exp.mjs" list`(무필터)·`show <id>` (env.sh 소싱 후)로 전체 카드의 `change`·`numbers`를 답변 골자·수치 검증 질문의 근거로 쓰고, 이어서 `list --company <회사명>`으로 지원 기업과 일치하는 `apply_plans`(입사 후 적용 문장)가 있는 카드만 추려 "입사하면 이 경험을 어떻게 쓰겠나" 류 질문·답변 평가의 근거로 씁니다 — 필터 결과가 0장이어도 무필터 카드는 그대로 씁니다(`references/experience-card-schema.md` 계약).
 
 **질문 세트 구성 원칙:**
@@ -262,15 +260,9 @@ Write로 두 파일을 모두 저장합니다.
 
 **저장 전 제3자 PII 익명화**: 리포트의 답변 인용에 포함된 제3자(전 직장 동료·상사 등)의 실명·연락처는 익명화("동료 A", "당시 팀장")하여 저장합니다. 사용자 본인 정보는 그대로 두되, 제3자 식별정보는 익명화합니다 (가드레일 §1).
 
-**defense-map 갱신**: 면접에 defense-map을 사용했다면, 종료 후 각 entry의 `defense_status`를 실전 답변 품질로 갱신합니다 (`ready`/`weak`/`unprepared`). 갱신은 `"$_JS_BIN/jobstack-defense-map.mjs" set-status --company <회사명> <entry-id> <ready|weak|unprepared>` (env.sh 소싱 후)로 하며 파일을 직접 편집하지 않습니다.
+**defense-map 갱신**: 이 묶음에는 `jobstack-defense-map.mjs`가 없으므로 defense-map 갱신 CLI 단계는 건너뜁니다.
 
-**결과물 뷰어 안내 (필수)**: 저장 후 사용자에게 결과물을 브라우저로 열람·PDF 저장할 수 있음을 반드시 안내합니다:
-
-```bash
-. "${JOBSTACK_STATE_DIR:-$HOME/.jobstack}/env.sh"
-"$_JS_BIN/jobstack-view" <리포트.md>
-```
-스타일링된 HTML로 변환되어 브라우저에서 열리며, "PDF 저장" 버튼으로 PDF 출력도 가능합니다.
+**저장 리포트 안내**: 저장한 `{COMPANY}-모의면접-{MODE}-{TODAY}.md` 파일 경로를 사용자에게 바로 안내합니다. (이 묶음에는 `jobstack-view`가 없으므로 별도 뷰어 명령은 출력하지 않습니다.)
 
 **이력 활용:**
 이전 면접 기록이 있으면(`$_JS_STATE/interview-history/` 확인), 리포트 마지막에 성장 추이를 간단히 보여줍니다:
@@ -295,7 +287,6 @@ Write로 두 파일을 모두 저장합니다.
 모의면접 완료 후 자연스러운 다음 단계를 추천합니다:
 
 - 점수가 낮은 영역이 있다면 -> "해당 영역을 보강한 후 같은 유형으로 재도전하세요."
-- 인성면접을 했다면 -> `/mock_interview E`(기술면접) 추천: "인성과 기술을 모두 준비해야 합니다."
-- 자소서 수정이 필요하다면 -> `/cover_letter` 추천: "면접에서 드러난 약점을 자소서에서 보완할 수 있습니다."
-- 기업 분석이 부족했다면 -> `/company_research` 추천: "제품/서비스 이해가 부족했습니다. 기업 분석을 먼저 해보세요."
-- 모든 준비가 끝났다면 -> `/retro` 추천: "전체 준비 과정을 회고하고 최종 점검하세요."
+- 인성면접을 했다면 -> `mock-interview` 기술 모드 추천: "인성과 기술을 모두 준비해야 합니다."
+- 자소서·이력서 수정이 필요하다면 -> `hiring-prep-doc-feedback` 또는 `resume-line-review` 모듈 추천: "면접에서 드러난 약점을 서류에서 보완할 수 있습니다."
+- 기업 분석이 부족했다면 -> `company-research` 모듈 추천: "제품/서비스 이해가 부족했습니다. 기업 분석을 먼저 해보세요."

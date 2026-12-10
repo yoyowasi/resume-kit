@@ -10,11 +10,12 @@
 
 **지원 형식:**
 - PDF 파일 (`.pdf`) — Read 도구의 pages 파라미터 활용
+- Word 파일 (`.docx`) — `docx` 스킬·`python-docx`·pandoc 등으로 텍스트 추출
 - Markdown 파일 (`.md`)
 - 텍스트 파일 (`.txt`)
 
-> DOCX, Notion URL 등은 직접 파싱이 불가능합니다.
-> 해당 형식의 경우 PDF 또는 텍스트로 변환 후 제공하도록 안내하세요.
+> Notion URL 등 외부 웹 문서는 직접 파싱이 불가능합니다.
+> 해당 형식의 경우 PDF·DOCX·텍스트로 내보내거나 본문을 복사해 제공하도록 안내하세요.
 
 **파싱 절차:**
 1. 사용자에게 이력서 파일 경로를 요청한다
@@ -27,8 +28,8 @@
 이력서는 필수 입력입니다.
 이력서 파일 경로를 알려주세요.
 
-지원 형식: PDF, Markdown, TXT
-(DOCX는 PDF로 변환 후 제공해주세요)
+지원 형식: PDF, DOCX, Markdown, TXT
+(Notion URL 등은 PDF 또는 텍스트로 변환 후 제공해주세요)
 ```
 
 ### 2. 포트폴리오 (Portfolio) - 선택

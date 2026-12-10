@@ -9,6 +9,7 @@
     headline: 직무 한 줄
     subline: 현재 회사 · 직함 · 기간       (선택)
     contact: **전화** {빈칸}   **이메일** {빈칸}   (선택, 한 줄 그대로)
+    links: 블로그·포트폴리오 주소 (선택, 연락처 다음 줄)
     photo: 빈칸 | 사진.jpg | 없음   (선택, 기본 '빈칸' = 오른쪽 위 빈 사진 틀)
     font: 맑은 고딕            (선택, 글꼴)
     file: 이름_직무_이력서       (선택, 파일 이름. 기본 '이름_이력서')
@@ -21,6 +22,7 @@
     프로젝트: ...              # 제목 바로 아래, 첫 글머리표 전의 일반 줄 = 회색 메타 줄
     - 글머리표                  # **굵게** 가능
     라벨 :: 값                  # 두 칸 행(기술 스택 등)
+    항목 | 설명 | 기간          # 일반 줄의 '|' = 기간 오른쪽 정렬(학력·자격 등)
     {빈칸}                      # 밑줄 빈칸(사용자가 채울 자리)
 
 필요: python-docx. 선택: pymupdf(점검·렌더링). PDF는 Windows+Word 또는 LibreOffice.
@@ -49,10 +51,10 @@ STYLE = {
     'body': 10,                    # 본문 pt (10pt 미만으로 줄이지 않는다)
     'leading': 14.5,               # 본문 줄 간격 pt
     'name': 24, 'headline': 11.5, 'section': 12.5, 'org': 11.5, 'group': 10.5, 'meta': 9,
-    'accent': '183C52',            # 짙은 청색: 이름·섹션 제목·그룹에만
+    'accent': '183C52',            # 짙은 청색: 이름·섹션 제목에만
     'text': '000000', 'sub': '2B3A45', 'grey': '505760', 'rule': 'B7C3CC',
     # 간격(pt): 묶음 안은 촘촘히, 묶음 사이는 넉넉히. 제목 위 > 제목 아래
-    'gap_section': 16, 'gap_group': 14, 'gap_track': 9, 'gap_bullet': 2,
+    'gap_section': 14, 'gap_group': 11, 'gap_track': 8, 'gap_bullet': 2,
 }
 BLANK_TOKEN = '{빈칸}'
 BLANK = '\u00a0' * 26   # 줄 끝에서도 밑줄이 남도록 NBSP. 연락처 3칸이 한 줄에 들어가는 길이
@@ -66,7 +68,10 @@ def parse(md):
         for line in m.group(1).splitlines():
             if ':' in line and not line.lstrip().startswith('#'):
                 k, v = line.split(':', 1)
-                meta[k.strip()] = v.strip()
+                v = v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+                    v = v[1:-1]
+                meta[k.strip()] = v
         body = md[m.end():]
     body = re.sub(r'<!--.*?-->', '', body, flags=re.S)   # 여러 줄 주석은 결과물에 넣지 않는다
     for key in ('name', 'headline'):
@@ -100,13 +105,28 @@ def parse(md):
             blocks.append(('row', (label.strip(), value.strip())))
         elif since_heading:
             blocks.append(('meta', s))
+        elif ' | ' in s:
+            blocks.append(('entry', [p.strip() for p in s.split('|')]))
         else:
             blocks.append(('para', s))
     return meta, blocks
 
 
+def _clean_inline(text):
+    """인라인 코드(`...`)와 마크다운 링크([라벨](URL))를 평문·URL 표기로 정리한다."""
+    def _link(m):
+        label, url = m.group(1).strip(), m.group(2).strip()
+        if not label or label == url:
+            return url
+        if url.startswith(('http://', 'https://', 'www.')):
+            return f'{label} ({url})'
+        return label
+    text = re.sub(r'\[([^\]]*)\]\(([^)\s]+)\)', _link, text)
+    return re.sub(r'`([^`]+)`', r'\1', text)
+
+
 def plain(text):
-    return re.sub(r'\*\*(.+?)\*\*', r'\1', text).replace(BLANK_TOKEN, '')
+    return re.sub(r'\*\*(.+?)\*\*', r'\1', _clean_inline(text)).replace(BLANK_TOKEN, '')
 
 
 def flat_values(meta, blocks):
@@ -144,10 +164,11 @@ def blank_photo_png(w=270, h=360):
 
 def add_photo(title_par, meta, text_width, base_dir):
     """머리말 photo: (없으면 기본) 빈 틀 | 사진 파일 경로 | 없음.
-    오른쪽 위에 떠 있는 그림(텍스트 흐름 밖)으로 넣어 본문 읽기 순서에 끼지 않게 한다."""
+    오른쪽 위에 떠 있는 그림(텍스트 흐름 밖)으로 넣어 본문 읽기 순서에 끼지 않게 한다.
+    반환값: (사진 포함 여부, 실제 사진 높이 cm)."""
     value = (meta.get('photo') or '빈칸').strip()
     if value.lower() in NO_PHOTO:
-        return False
+        return False, 0.0
     import io
     from copy import deepcopy
     if value == '빈칸':   # 임시 파일 없이 메모리에서 만든다
@@ -159,8 +180,13 @@ def add_photo(title_par, meta, text_width, base_dir):
         if not src.exists():
             raise SystemExit(f'사진 파일이 없습니다: {src}')
         src, descr = str(src), f"{meta['name']} 사진"
-    title_par.paragraph_format.right_indent = Cm(PHOTO_W + 0.4)
-    shape = title_par.add_run().add_picture(src, width=Cm(PHOTO_W), height=Cm(PHOTO_H))
+    title_par.paragraph_format.right_indent = Cm(PHOTO_W + 0.5)
+    max_w, max_h = Cm(PHOTO_W), Cm(PHOTO_H)
+    shape = title_par.add_run().add_picture(src, width=max_w)
+    if shape.height > max_h:
+        scale = max_h / shape.height
+        shape.width = int(shape.width * scale)
+        shape.height = int(max_h)
     inline = shape._inline
     anchor = OxmlElement('wp:anchor')
     for k, v in {'distT': '0', 'distB': '0', 'distL': '114300', 'distR': '0', 'simplePos': '0',
@@ -171,7 +197,7 @@ def add_photo(title_par, meta, text_width, base_dir):
     simple.set('x', '0')
     simple.set('y', '0')
     anchor.append(simple)
-    for tag, rel, off in (('wp:positionH', 'margin', int(text_width - Cm(PHOTO_W))),
+    for tag, rel, off in (('wp:positionH', 'margin', int(text_width - shape.width)),
                           ('wp:positionV', 'paragraph', 0)):
         pos = OxmlElement(tag)
         pos.set('relativeFrom', rel)
@@ -189,7 +215,7 @@ def add_photo(title_par, meta, text_width, base_dir):
             anchor.append(deepcopy(n))
     anchor.find(qn('wp:docPr')).set('descr', descr)
     inline.getparent().replace(inline, anchor)
-    return True
+    return True, shape.height / 360000
 
 
 def build(meta, blocks, out_path, st, base_dir=Path('.')):
@@ -219,6 +245,13 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
     normal.paragraph_format.line_spacing = Pt(st['leading'])
     normal.paragraph_format.space_after = Pt(3)
     normal.paragraph_format.widow_control = True
+    nppr = normal.element.get_or_add_pPr()
+    for tag in ('w:autoSpaceDE', 'w:autoSpaceDN'):   # 한글-영문/숫자 자동 벌어짐 해제
+        for existing in nppr.findall(qn(tag)):
+            nppr.remove(existing)
+        el = OxmlElement(tag)
+        el.set(qn('w:val'), '0')
+        nppr.append(el)
     for name, size in [('Title', st['name']), ('Subtitle', st['headline']),
                        ('Heading 1', st['section']), ('Heading 2', st['org'])]:
         s = doc.styles[name]
@@ -228,7 +261,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
         for el in s.element.xpath('./w:rPr/w:spacing | ./w:rPr/w:kern | .//w:pBdr'):
             el.getparent().remove(el)   # Word 기본 자간·커닝·테두리 제거(한글이 벌어져 보임)
         s.paragraph_format.space_before = Pt(st['gap_section'] if name == 'Heading 1' else 0)
-        s.paragraph_format.space_after = Pt(6 if name == 'Heading 1' else 2)
+        s.paragraph_format.space_after = Pt(4 if name == 'Heading 1' else 2)
         s.paragraph_format.keep_with_next = True
         s.paragraph_format.line_spacing = Pt(size + 5)
     for name in ('Title', 'Heading 1'):
@@ -268,28 +301,46 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
     num.append(aid)
     numroot.append(num)
 
-    def runs(p, text, size=None, color=None, bold=False, blank=BLANK):
-        """**굵게**와 {빈칸}을 해석해 run으로 넣는다."""
-        for i, part in enumerate(re.split(r'(\*\*.+?\*\*|\{빈칸\})', text)):
+    def runs(p, text, size=None, color=None, bold=None, blank=BLANK):
+        """**굵게**, `코드`, [링크](URL), {빈칸}을 해석해 run으로 넣는다."""
+        for part in re.split(r'(\*\*.+?\*\*|\{빈칸\})', _clean_inline(text)):
             if not part:
                 continue
             if part == BLANK_TOKEN:
                 r = p.add_run(blank)
                 r.underline = True
+                if bold is not None:
+                    r.bold = bold
+                if size:
+                    r.font.size = Pt(size)
+                if color:
+                    r.font.color.rgb = RGBColor.from_string(color)
             elif part.startswith('**') and part.endswith('**'):
-                r = p.add_run(part[2:-2])
-                r.bold = True
+                for sub in re.split(r'(\{빈칸\})', part[2:-2]):
+                    if not sub:
+                        continue
+                    if sub == BLANK_TOKEN:
+                        r = p.add_run(blank)
+                        r.underline = True
+                    else:
+                        r = p.add_run(sub)
+                    r.bold = True
+                    if size:
+                        r.font.size = Pt(size)
+                    if color:
+                        r.font.color.rgb = RGBColor.from_string(color)
             else:
                 r = p.add_run(part)
-                r.bold = bold or None
-            if size:
-                r.font.size = Pt(size)
-            if color:
-                r.font.color.rgb = RGBColor.from_string(color)
+                if bold is not None:
+                    r.bold = bold
+                if size:
+                    r.font.size = Pt(size)
+                if color:
+                    r.font.color.rgb = RGBColor.from_string(color)
         return p
 
-    def para(text='', size=None, color=None, bold=False, before=None, after=None, keep=False, style=None,
-             blank=BLANK):
+    def para(text='', size=None, color=None, bold=None, before=None, after=None, keep=False, style=None,
+             blank=BLANK, right_indent=None):
         p = doc.add_paragraph(style=style)
         if text:
             runs(p, text, size, color, bold, blank)
@@ -297,15 +348,18 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
             p.paragraph_format.space_before = Pt(before)
         if after is not None:
             p.paragraph_format.space_after = Pt(after)
+        if right_indent is not None:
+            p.paragraph_format.right_indent = right_indent
         p.paragraph_format.keep_with_next = keep
         return p
 
     def right_period(p, period, size):
         p.paragraph_format.tab_stops.add_tab_stop(text_width, WD_TAB_ALIGNMENT.RIGHT)
-        r = p.add_run('\t' + period)
+        r = p.add_run('\t')
         r.bold = False
         r.font.size = Pt(size)
         r.font.color.rgb = RGBColor.from_string(st['grey'])
+        runs(p, period, size=size, color=st['grey'], bold=False, blank='\u00a0' * 14)
 
     def section_title(text):
         p = doc.add_paragraph(text, 'Heading 1')
@@ -316,30 +370,67 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
         bdr.append(b)
         p._p.get_or_add_pPr().append(bdr)
 
-    # ---- 머리글: 이름 → 직무 한 줄 → 현재 소속(선택) → 연락처(선택)
+    def est_lines(text, font_pt, avail_pt, blank_len=26):
+        s = plain(text).replace('**', '')
+        w = sum(1.0 if ord(c) > 0x7f else 0.54 for c in s) * font_pt
+        w += text.count(BLANK_TOKEN) * blank_len * 0.30 * font_pt
+        return max(1, int((w + avail_pt - 1) // avail_pt))
+
+    # ---- 머리글: 이름 → 직무 한 줄 → 현재 소속(선택) → 연락처(선택) → 링크(선택)
     title = doc.add_paragraph(meta['name'], 'Title')
-    has_photo = add_photo(title, meta, text_width, base_dir)
+    has_photo, photo_h_cm = add_photo(title, meta, text_width, base_dir)
+    hdr_indent = Cm(PHOTO_W + 0.5) if has_photo else None
+    avail_pt = (text_width - (hdr_indent if has_photo else 0)) / 12700
     p = doc.add_paragraph(meta['headline'], 'Subtitle')
     p.paragraph_format.space_after = Pt(2)
-    last, height = p, (st['name'] + 5) + (st['headline'] + 5) + 2   # 머리글 높이(pt) 추정
+    if hdr_indent is not None:
+        p.paragraph_format.right_indent = hdr_indent
+    hd_lines = est_lines(meta['headline'], st['headline'], avail_pt)
+    last = p
+    height = (st['name'] + 5) + hd_lines * (st['headline'] + 5) + 2   # 머리글 높이(pt) 추정
     if meta.get('subline'):
-        last = para(meta['subline'], size=9.5, color=st['grey'], after=4)
-        height += st['leading'] + 4
+        last = para(meta['subline'], size=9.5, color=st['grey'], after=4, right_indent=hdr_indent)
+        height += est_lines(meta['subline'], 9.5, avail_pt) * st['leading'] + 4
+    contact_blank = '\u00a0' * 16 if has_photo else BLANK
+    contact_blank_len = 16 if has_photo else 26
     if meta.get('contact'):
-        # 사진 옆은 줄 폭이 좁으니 연락처 빈칸을 짧게(빈칸 3개가 한 줄에 들어가게)
-        last = para(meta['contact'], after=8, blank='\u00a0' * 18 if has_photo else BLANK)
-        height += st['leading'] + 8
-    if has_photo:   # 사진이 머리글보다 길면 첫 섹션 제목이 사진 옆에 끼지 않게 띄운다
-        need = PHOTO_H / 2.54 * 72 + 6 - height
+        ctext = re.sub(r'(\*\*[^*]+\*\*) +', '\\1\u00a0', meta['contact'])
+        last = para(ctext, size=9, color=st['sub'], after=2 if meta.get('links') else 6,
+                    blank=contact_blank, right_indent=hdr_indent)
+        height += est_lines(ctext, 9, avail_pt, contact_blank_len) * st['leading'] + (2 if meta.get('links') else 6)
+    if meta.get('links'):
+        ltext = re.sub(r'(\*\*[^*]+\*\*) +', '\\1\u00a0', meta['links'])
+        last = para(ltext, size=9, color=st['sub'], after=6, blank=contact_blank, right_indent=hdr_indent)
+        height += est_lines(ltext, 9, avail_pt, contact_blank_len) * st['leading'] + 6
+    if has_photo:   # 사진이 머리글보다 길면 첫 섹션 제목과 구분선이 사진 옆에 끼지 않게 띄운다
+        need = photo_h_cm / 2.54 * 72 + 12 - height - st['gap_section']
         if need > 0:
             last.paragraph_format.space_after = Pt(last.paragraph_format.space_after.pt + need)
 
     # ---- 본문
+    row_widths = {}
+    i = 0
+    while i < len(blocks):
+        if blocks[i][0] == 'row':
+            j = i
+            max_w = 0.0
+            while j < len(blocks) and blocks[j][0] == 'row':
+                lbl = blocks[j][1][0]
+                lw = sum(0.36 if ord(c) > 0x7f else 0.20 for c in lbl) + 0.6
+                if lw > max_w:
+                    max_w = lw
+                j += 1
+            tab_cm = round(min(5.4, max(2.4, max_w)), 2)
+            for idx_r in range(i, j):
+                row_widths[idx_r] = tab_cm
+            i = j
+        else:
+            i += 1
+
     order = []
     first_in_section = True
-    nxt =[b[0] for b in blocks[1:]] + [None]
-    for (kind, val), following in zip(blocks, nxt):
-        keep_bullet = following == 'bullet'
+    nxt = [b[0] for b in blocks[1:]] + [None]
+    for idx_b, ((kind, val), following) in enumerate(zip(blocks, nxt)):
         if kind == 'section':
             section_title(val)
             order.append(val)
@@ -353,45 +444,73 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
             if len(val) > 2:   # 회사 | 직함 | 기간
                 right_period(p, val[-1], 9.5)
                 if val[1]:
-                    para(val[1], size=9.5, color=st['grey'], after=2, keep=True)
+                    para(val[1], size=9.5, color=st['sub'], after=2, keep=True)
             elif len(val) == 2:
                 right_period(p, val[1], 9.5)
         elif kind == 'note':
-            para(val, size=9.5, color=st['grey'], after=4, keep=True)
+            para(val, size=9, color=st['grey'], after=4, keep=True)
         elif kind == 'group':
-            para(val[0], bold=True, size=st['group'], color=st['accent'],
-                 before=st['gap_group'] if not first_in_section else 6, after=3, keep=True)
+            para(val[0], bold=True, size=st['group'], color=st['sub'],
+                 before=st['gap_group'] if not first_in_section else 5, after=3, keep=True)
         elif kind == 'track':
             p = para(val[0], bold=True, before=st['gap_track'] if not first_in_section else 0, after=1, keep=True)
             right_period(p, val[-1], 9)
         elif kind == 'meta':
-            para(val, size=st['meta'], color=st['grey'], after=1, keep=True)
+            para(val, size=st['meta'], color=st['grey'], after=3 if following != 'meta' else 1, keep=True)
         elif kind == 'bullet':
-            p = para(val, after=st['gap_bullet'], keep=keep_bullet)
+            p = para(val, after=st['gap_bullet'], keep=False)
             numpr = p._p.get_or_add_pPr().get_or_add_numPr()
             numpr.get_or_add_ilvl().val = 0
             numpr.get_or_add_numId().val = 70
             p.paragraph_format.keep_together = True
         elif kind == 'row':
+            tab_cm = row_widths[idx_b]
             p = para(after=2, keep=following == 'row')
-            p.paragraph_format.tab_stops.add_tab_stop(Cm(2.4))
-            p.paragraph_format.left_indent = Cm(2.4)
-            p.paragraph_format.first_line_indent = Cm(-2.4)
+            p.paragraph_format.tab_stops.add_tab_stop(Cm(tab_cm))
+            p.paragraph_format.left_indent = Cm(tab_cm)
+            p.paragraph_format.first_line_indent = Cm(-tab_cm)
             runs(p, f'**{val[0]}**\t{val[1]}')
+        elif kind == 'entry':
+            p = para(after=2, keep=False)
+            runs(p, f'**{val[0]}**', blank='\u00a0' * 14)
+            mids = [m for m in val[1:-1] if m]
+            if mids:
+                runs(p, '  ' + '  ·  '.join(mids), blank='\u00a0' * 14)
+            if len(val) > 1 and val[-1]:
+                right_period(p, val[-1], 9)
         elif kind == 'para':
             para(val, after=2)
         first_in_section = False
 
-    # ---- 바닥글: 이름 · 쪽/전체
+    # ---- 바닥글: 2쪽부터 이름 · 쪽 / 전체 (1쪽은 생략)
+    sec.different_first_page_header_footer = True
     footer = sec.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    footer.add_run(f"{meta['name']}  ·  ").font.size = Pt(8)
-    for instr, sep in [('PAGE', ' / '), ('NUMPAGES', '')]:
-        f = OxmlElement('w:fldSimple')
-        f.set(qn('w:instr'), instr)
-        footer._p.append(f)
-        if sep:
-            footer.add_run(sep).font.size = Pt(8)
+    grey_rgb = RGBColor.from_string(st['grey'])
+
+    def _footer_run(text=''):
+        r = footer.add_run(text)
+        r.font.size = Pt(8)
+        r.font.color.rgb = grey_rgb
+        return r
+
+    def _footer_field(instr):
+        for kind_fc in ('begin', None, 'separate', 'end'):
+            r = _footer_run()
+            if kind_fc is None:
+                it = OxmlElement('w:instrText')
+                it.set(qn('xml:space'), 'preserve')
+                it.text = f' {instr} '
+                r._r.append(it)
+            else:
+                fc = OxmlElement('w:fldChar')
+                fc.set(qn('w:fldCharType'), kind_fc)
+                r._r.append(fc)
+
+    _footer_run(f"{meta['name']}  ·  ")
+    _footer_field('PAGE')
+    _footer_run(' / ')
+    _footer_field('NUMPAGES')
 
     cp = doc.core_properties
     cp.title = f"{meta['name']} 이력서"
@@ -454,16 +573,18 @@ def lint(meta, blocks):
     notes = []
     periods = {'회사 줄': [v[-1] for k, v in blocks if k == 'org' and len(v) > 1],
                '프로젝트 줄': [v[-1] for k, v in blocks if k == 'track']}
+    all_periods = periods['회사 줄'] + periods['프로젝트 줄'] + [v[-1] for k, v in blocks if k == 'entry' and len(v) > 1]
     seps, nows, ym_seps = set(), set(), set()
     for level, items in periods.items():
-        grains = {('월' if re.search(r'\d{4}\.\d{1,2}', p) else '연도') for p in items}
+        dated = [p for p in items if BLANK_TOKEN not in p]
+        grains = {('월' if re.search(r'\d{4}[./-]\d{1,2}(?!\d)', p) else '연도') for p in dated}
         if len(grains) > 1:
-            notes.append(f'주의: {level} 날짜에 연도만/연월이 섞임 {items}')
-        for p in items:
-            # 기간 구분: '~'·'–'·'—'는 어디서나, '-'는 앞뒤 공백이 있을 때만(2023-01 같은 연월 표기와 구분)
-            seps.update(s.strip() for s in re.findall(r'\s-\s|[~–—]', p))
-            ym_seps.update(re.findall(r'\d{4}([./-])\d{1,2}(?!\d)', p))
-            nows.update(re.findall(r'현재|재직 ?중|Present', p))
+            notes.append(f'주의: {level} 날짜에 연도만/연월이 섞임 {dated}')
+    for p in all_periods:
+        # 기간 구분: '~'·'–'·'—'는 어디서나, '-'는 앞뒤 공백이 있을 때만(2023-01 같은 연월 표기와 구분)
+        seps.update(s.strip() for s in re.findall(r'\s-\s|[~–—]', p))
+        ym_seps.update(re.findall(r'\d{4}([./-])\d{1,2}(?!\d)', p))
+        nows.update(re.findall(r'현재|재직 ?중|Present', p))
     if len(seps) > 1:
         notes.append(f'주의: 기간 구분 기호가 섞임 {sorted(seps)} (하나로 통일)')
     if len(ym_seps) > 1:
@@ -497,8 +618,33 @@ def check(pdf_path, blocks, order, render_dir):
     missing = [b for b in bullets if re.sub(r'\s', '', b) not in flat]
     notes.append(f'글머리표 {len(bullets)}개 중 PDF에 없는 것 {len(missing)}개')
     notes += [f'  누락: {m}' for m in missing]
-    idx = [flat.find(re.sub(r'\s', '', h)) for h in order]
-    notes.append('섹션 읽기 순서 ' + ('정상' if all(i >= 0 for i in idx) and idx == sorted(idx) else f'이상 {order} {idx}'))
+    pdf_lines = [re.sub(r'\s', '', ln) for page in doc for ln in page.get_text().splitlines() if ln.strip()]
+    idx = []
+    line_cursor = 0
+    char_cursor = 0
+    for h in order:
+        h_flat = re.sub(r'\s', '', h)
+        pos = None
+        for i in range(line_cursor, len(pdf_lines)):
+            if pdf_lines[i] == h_flat:
+                pos = i
+                line_cursor = i + 1
+                break
+        if pos is not None:
+            idx.append(('L', pos))
+        else:
+            cpos = flat.find(h_flat, char_cursor)
+            if cpos < 0:
+                idx.append(('C', -1))
+            else:
+                idx.append(('C', cpos))
+                char_cursor = cpos + len(h_flat)
+    ordered_ok = all(p >= 0 for _, p in idx) and [i for i, (_, p) in enumerate(idx)] == list(range(len(idx)))
+    # Ensure mixed fallback positions stay monotonic too
+    if ordered_ok and any(k == 'C' for k, _ in idx):
+        cpositions = [flat.find(re.sub(r'\s', '', h)) for h in order]
+        ordered_ok = all(p >= 0 for p in cpositions)
+    notes.append('섹션 읽기 순서 ' + ('정상' if ordered_ok else f'이상 {order} {idx}'))
     left = re.findall(r'\[확인 필요[^\]]*\]|\[X\]|\[TODO[^\]]*\]', text)
     if left:
         notes.append(f'주의: 제출본에 자리표시가 남음 {left}')

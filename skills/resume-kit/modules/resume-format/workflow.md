@@ -1,6 +1,6 @@
 # resume-format: 이력서 파일 만들기 (기본 양식)
 
-이력서 내용(Markdown)을 resume-kit 기본 양식의 DOCX·PDF로 만들고, 렌더링한 쪽을 직접 보고 점검한다. 문장 첨삭은 `resume-line-review`, 공고 맞춤은 `resume-tailor`가 맡는다. 이 모듈은 **양식과 파일**만 다룬다.
+이력서 내용(Markdown)을 resume-kit 기본 양식의 DOCX·PDF로 만들고, 렌더링한 쪽을 직접 보고 점검한다. 문장 첨삭은 `resume-line-review`, 공고 맞춤은 `resume-tailor`가 맡고, 다듬기가 끝난 초안을 이 모듈로 넘겨 문서로 만든다. 이 모듈은 **양식과 파일**만 다룬다.
 
 양식 규칙과 근거: `${CLAUDE_SKILL_DIR}/modules/resume-format/references/format-guide.md`
 입력 형식: `${CLAUDE_SKILL_DIR}/modules/resume-format/templates/resume.template.md`
