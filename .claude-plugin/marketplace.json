@@ -1,0 +1,11 @@
+{
+  "name": "resume-kit",
+  "owner": { "name": "yoyowasi" },
+  "plugins": [
+    {
+      "name": "resume-kit",
+      "source": "./",
+      "description": "한국어 이력서·자기소개서 작업 스킬 묶음"
+    }
+  ]
+}
