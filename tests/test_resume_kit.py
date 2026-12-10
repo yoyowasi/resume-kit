@@ -282,6 +282,120 @@ photo: 없음
             self.assertIn('섹션 읽기 순서 정상', ed_notes)
 
 
+class RegressionTests(unittest.TestCase):
+    """두 번째 검토(PR #1 이후)에서 찾은 문제와 그 전 검토에서 고친 것이 다시 깨지지 않게 한다."""
+
+    def _pdf_with_lines(self, path, lines):
+        import pymupdf
+        doc = pymupdf.open()
+        page = doc.new_page()
+        for i, line in enumerate(lines):
+            page.insert_text((72, 72 + 20 * i), line)
+        doc.save(path)
+
+    def test_section_order_check_detects_reversed_headings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good, bad = Path(tmp) / 'good.pdf', Path(tmp) / 'bad.pdf'
+            self._pdf_with_lines(good, ['Summary', 'text about Experience', 'Experience', 'body'])
+            self._pdf_with_lines(bad, ['Experience', 'body', 'Summary', 'text'])
+            notes, failed = build_resume.check(good, [], ['Summary', 'Experience'], None)
+            self.assertFalse(failed, notes)
+            self.assertIn('섹션 읽기 순서 정상', notes)
+            notes, failed = build_resume.check(bad, [], ['Summary', 'Experience'], None)
+            self.assertTrue(failed, notes)
+            self.assertTrue(any(n.startswith('섹션 읽기 순서 이상') for n in notes), notes)
+
+    def test_pipe_is_entry_only_in_list_sections(self):
+        md = """---
+name: 홍길동
+headline: 백엔드
+---
+## 요약
+Java | Python 개발자로 일함
+## 학력
+한국대학교 |
+"""
+        _, blocks = build_resume.parse(md)
+        self.assertIn(('para', 'Java | Python 개발자로 일함'), blocks)
+        self.assertIn(('entry', ['한국대학교']), blocks)
+
+    def test_yaml_quotes_only_strip_outer_pair(self):
+        meta, _ = build_resume.parse('---\nname: "홍길동"\nheadline: "고객" 만족 개선 "NPS"\n---\n')
+        self.assertEqual(meta['name'], '홍길동')
+        self.assertEqual(meta['headline'], '"고객" 만족 개선 "NPS"')
+
+    def test_code_span_stars_are_not_bold_markers(self):
+        self.assertEqual(build_resume.plain('`a**b` 와 **굵게**'), 'a**b 와 굵게')
+        meta, blocks = build_resume.parse('---\nname: 홍\nheadline: h\n---\n## 요약\n- `x**y` 사용\n')
+        self.assertFalse(any('짝이 맞지 않는' in n for n in build_resume.lint(meta, blocks)))
+
+    def test_lint_warnings_fire_and_stay_quiet(self):
+        md = """---
+name: 홍길동
+headline: 백엔드
+---
+## 경력
+### A사 | 사원 | 2023.01 ~ 2023.05
+#### 일1 | 2024.01 - 2024.03
+- 매출 신장 20% 달성 **굵게
+#### 일2 | | 2024.04 ~ 2024.06
+- b
+## 기타
+신장: 175cm
+"""
+        meta, blocks = build_resume.parse(md)
+        notes = ' '.join(build_resume.lint(meta, blocks))
+        self.assertIn('기간 구분 기호가 섞임', notes)
+        self.assertIn("'신장: 175cm'", notes)
+        self.assertNotIn('매출 신장', notes.split('금지 항목')[1].split(']')[0] if '금지 항목' in notes else '')
+        self.assertIn('짝이 맞지 않는', notes)
+        self.assertIn('빈 칸이 있는 줄', notes)
+
+    def test_long_row_label_moves_value_to_next_line(self):
+        md = '---\nname: 홍\nheadline: h\nphoto: 없음\n---\n## 기술 스택\n아주아주아주긴분류이름입니다 :: Java\n짧음 :: SQL\n## 기타\n데이터·영상 :: SQLite\n웹·연동 :: MQTT\n'
+        meta, blocks = build_resume.parse(md)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'r.docx'
+            build_resume.build(meta, blocks, out, build_resume.STYLE, Path(tmp))
+            paras = [p for p in Document(out).paragraphs if 'Java' in p.text or 'SQL' in p.text]
+            self.assertTrue(paras[0]._p.xpath('.//w:br'), '긴 라벨 줄은 값 앞에서 줄을 바꾼다')
+            self.assertFalse(paras[1]._p.xpath('.//w:br'))
+            # 칸 폭이 가장 긴 라벨에 맞춰진 경우(반올림 오차)에는 줄을 바꾸지 않는다
+            p3 = [p for p in Document(out).paragraphs if 'SQLite' in p.text][0]
+            self.assertFalse(p3._p.xpath('.//w:br'), '데이터·영상 라벨은 같은 줄에 값이 와야 함')
+
+    def test_cli_bom_relative_path_and_file_escape(self):
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'in.md'
+            src.write_bytes('---\nname: 홍길동\nheadline: h\nfile: ../밖/x(최종)\nphoto: 없음\n---\n## 요약\n- a {빈칸}\n'
+                            .encode('utf-8-sig'))
+            r = subprocess.run([sys.executable, str(FORMAT_DIR / 'scripts' / 'build_resume.py'), 'in.md', '--pdf', 'none'],
+                               cwd=tmp, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                               env={**os.environ, 'PYTHONUTF8': '1'})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue((Path(tmp) / '밖x최종.docx').exists(), r.stdout)
+            self.assertIn('빈칸 1곳', r.stdout)
+
+    def test_locked_output_pdf_keeps_old_file_and_reports(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            final = Path(tmp) / 'r.pdf'
+            final.write_bytes(b'old')
+
+            def fake_export(docx_path, pdf_path, how):
+                pdf_path.write_bytes(b'new')
+                return 'Word'
+            with mock.patch.object(build_resume, '_export', fake_export), \
+                    mock.patch.object(Path, 'replace', side_effect=PermissionError):
+                how = build_resume.export_pdf(Path(tmp) / 'r.docx', final, 'word')
+            self.assertNotIn(how, ('Word', 'LibreOffice'))
+            self.assertIn('열려 있어', how)
+            self.assertEqual(final.read_bytes(), b'old')
+            self.assertFalse((Path(tmp) / 'r.building.pdf').exists())
+
+
 class SkillPackagingTests(unittest.TestCase):
     def test_manifests_and_notices_sync(self):
         plugin = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))

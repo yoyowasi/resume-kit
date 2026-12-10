@@ -69,7 +69,8 @@ def parse(md):
             if ':' in line and not line.lstrip().startswith('#'):
                 k, v = line.split(':', 1)
                 v = v.strip()
-                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+                # 값 전체가 따옴표 한 쌍으로 감싸였을 때만 벗긴다('"고객" 만족 "NPS"' 같은 값은 그대로)
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'") and v[0] not in v[1:-1]:
                     v = v[1:-1]
                 meta[k.strip()] = v
         body = md[m.end():]
@@ -80,12 +81,14 @@ def parse(md):
 
     blocks = []   # (kind, payload)
     since_heading = False   # 제목 다음, 첫 글머리표 전인지(메타 줄 판정)
+    section = ''
     for raw in body.splitlines():
         s = raw.strip()
         if not s:
             continue
         if s.startswith('## '):
-            blocks.append(('section', s[3:].strip()))
+            section = s[3:].strip()
+            blocks.append(('section', section))
             since_heading = False
         elif s.startswith('### '):
             parts = [p.strip() for p in s[4:].split('|')]
@@ -105,11 +108,20 @@ def parse(md):
             blocks.append(('row', (label.strip(), value.strip())))
         elif since_heading:
             blocks.append(('meta', s))
-        elif ' | ' in s:
-            blocks.append(('entry', [p.strip() for p in s.split('|')]))
+        elif ENTRY_SECTION.search(section) and re.search(r'\s\|(\s|$)', s):
+            # 학력·자격 등 목록 섹션의 '항목 | 설명 | 기간'. 끝에 남은 빈 칸('항목 |')은 버린다
+            parts = [p.strip() for p in s.split('|')]
+            while len(parts) > 1 and not parts[-1]:
+                parts.pop()
+            blocks.append(('entry', parts))
         else:
             blocks.append(('para', s))
     return meta, blocks
+
+
+# '|'로 나눈 줄을 항목 줄(기간 오른쪽 정렬)로 읽는 섹션. 그 밖의 섹션에서는 '|'를 글자 그대로 둔다
+ENTRY_SECTION = re.compile(r'학력|교육|자격|수상|어학|활동|대외')
+CODE_STAR = '\ue000'   # 인라인 코드 안의 '*'를 굵게 표시와 구분하려는 임시 글자
 
 
 def _clean_inline(text):
@@ -122,11 +134,11 @@ def _clean_inline(text):
             return f'{label} ({url})'
         return label
     text = re.sub(r'\[([^\]]*)\]\(([^)\s]+)\)', _link, text)
-    return re.sub(r'`([^`]+)`', r'\1', text)
+    return re.sub(r'`([^`]+)`', lambda m: m.group(1).replace('*', CODE_STAR), text)
 
 
 def plain(text):
-    return re.sub(r'\*\*(.+?)\*\*', r'\1', _clean_inline(text)).replace(BLANK_TOKEN, '')
+    return re.sub(r'\*\*(.+?)\*\*', r'\1', _clean_inline(text)).replace(BLANK_TOKEN, '').replace(CODE_STAR, '*')
 
 
 def flat_values(meta, blocks):
@@ -323,14 +335,14 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
                         r = p.add_run(blank)
                         r.underline = True
                     else:
-                        r = p.add_run(sub)
+                        r = p.add_run(sub.replace(CODE_STAR, '*'))
                     r.bold = True
                     if size:
                         r.font.size = Pt(size)
                     if color:
                         r.font.color.rgb = RGBColor.from_string(color)
             else:
-                r = p.add_run(part)
+                r = p.add_run(part.replace(CODE_STAR, '*'))
                 if bold is not None:
                     r.bold = bold
                 if size:
@@ -408,6 +420,9 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
             last.paragraph_format.space_after = Pt(last.paragraph_format.space_after.pt + need)
 
     # ---- 본문
+    def label_cm(lbl):   # 굵은 라벨 폭 어림(cm): 한글 0.36, 영문·숫자 0.20, 여유 0.6
+        return sum(0.36 if ord(c) > 0x7f else 0.20 for c in lbl) + 0.6
+
     row_widths = {}
     i = 0
     while i < len(blocks):
@@ -415,8 +430,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
             j = i
             max_w = 0.0
             while j < len(blocks) and blocks[j][0] == 'row':
-                lbl = blocks[j][1][0]
-                lw = sum(0.36 if ord(c) > 0x7f else 0.20 for c in lbl) + 0.6
+                lw = label_cm(blocks[j][1][0])
                 if lw > max_w:
                     max_w = lw
                 j += 1
@@ -469,7 +483,13 @@ def build(meta, blocks, out_path, st, base_dir=Path('.')):
             p.paragraph_format.tab_stops.add_tab_stop(Cm(tab_cm))
             p.paragraph_format.left_indent = Cm(tab_cm)
             p.paragraph_format.first_line_indent = Cm(-tab_cm)
-            runs(p, f'**{val[0]}**\t{val[1]}')
+            # 라벨이 칸(상한 5.4cm)을 넘을 때만 값을 다음 줄 같은 위치에서 시작. 반올림 오차는 무시
+            if label_cm(val[0]) > tab_cm + 0.05:
+                runs(p, f'**{val[0]}**')
+                p.add_run().add_break()
+                runs(p, val[1])
+            else:
+                runs(p, f'**{val[0]}**\t{val[1]}')
         elif kind == 'entry':
             p = para(after=2, keep=False)
             runs(p, f'**{val[0]}**', blank='\u00a0' * 14)
@@ -530,7 +550,12 @@ def export_pdf(docx_path, final_pdf, how):
         pdf_path.unlink()
     result = _export(docx_path, pdf_path, how)
     if pdf_path.exists():
-        pdf_path.replace(final_pdf)
+        try:
+            pdf_path.replace(final_pdf)
+        except PermissionError:
+            pdf_path.unlink(missing_ok=True)
+            return (f'{final_pdf.name}가 다른 프로그램(PDF 보기 등)에서 열려 있어 바꾸지 못함. '
+                    '파일을 닫고 다시 실행')
     return result
 
 
@@ -597,7 +622,10 @@ def lint(meta, blocks):
                         r'출신 ?지역|가족 ?관계|재산\s*[:：]', text)
     if banned:
         notes.append(f'주의: 채용절차법상 요구 금지 항목으로 보이는 말 {sorted(set(banned))} (format-guide 2절)')
-    odd = [v for v in flat_values(meta, blocks) if v.count('**') % 2]
+    empty = [' | '.join(v) for k, v in blocks if k in ('org', 'track', 'entry') and any(not x for x in v)]
+    if empty:
+        notes.append(f'주의: 빈 칸이 있는 줄(|와 | 사이가 비었음) {empty[:3]}')
+    odd = [v for v in flat_values(meta, blocks) if _clean_inline(v).count('**') % 2]
     if odd:
         notes.append(f'주의: 짝이 맞지 않는 ** 가 있어 그대로 찍힘 {odd[:3]}')
     return notes
@@ -632,18 +660,21 @@ def check(pdf_path, blocks, order, render_dir):
                 break
         if pos is not None:
             idx.append(('L', pos))
-        else:
+            # 글자 위치 커서도 이 제목 뒤로 옮겨 둔다(다음 제목을 본문 앞쪽 같은 낱말에서 잘못 찾지 않게)
+            char_cursor = max(char_cursor, sum(len(x) for x in pdf_lines[:pos]) + len(h_flat))
+        elif h_flat in pdf_lines:
+            idx.append(('L', -1))   # 제목 줄은 있는데 앞 제목보다 먼저 나옴 = 순서 어긋남
+        else:   # 제목이 줄로 따로 안 잡힌 경우(줄바꿈 등)만 글자 위치로 찾는다
             cpos = flat.find(h_flat, char_cursor)
             if cpos < 0:
                 idx.append(('C', -1))
             else:
                 idx.append(('C', cpos))
                 char_cursor = cpos + len(h_flat)
-    ordered_ok = all(p >= 0 for _, p in idx) and [i for i, (_, p) in enumerate(idx)] == list(range(len(idx)))
-    # Ensure mixed fallback positions stay monotonic too
-    if ordered_ok and any(k == 'C' for k, _ in idx):
-        cpositions = [flat.find(re.sub(r'\s', '', h)) for h in order]
-        ordered_ok = all(p >= 0 for p in cpositions)
+    # 각 섹션 제목을 '앞 제목 다음부터' 찾으므로, 못 찾은 것이 있으면 순서가 어긋났거나 빠진 것이다.
+    # 줄 단위로 찾은 것과 글자 위치로 찾은 것을 섞지 않도록 모두 글자 위치로 다시 맞춰 비교한다
+    starts = [sum(len(x) for x in pdf_lines[:p]) if k == 'L' and p >= 0 else p for k, p in idx]
+    ordered_ok = all(p >= 0 for p in starts) and starts == sorted(starts)
     notes.append('섹션 읽기 순서 ' + ('정상' if ordered_ok else f'이상 {order} {idx}'))
     left = re.findall(r'\[확인 필요[^\]]*\]|\[X\]|\[TODO[^\]]*\]', text)
     if left:
@@ -655,7 +686,7 @@ def check(pdf_path, blocks, order, render_dir):
         for i, page in enumerate(doc):
             page.get_pixmap(dpi=110).save(render_dir / f'page-{i + 1}.png')
         notes.append(f'렌더링: {render_dir}')
-    return notes, bool(missing)
+    return notes, bool(missing) or not ordered_ok   # 누락·순서 어긋남은 종료 코드 1
 
 
 def main():

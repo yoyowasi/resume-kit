@@ -45,7 +45,7 @@ argument-hint: "[첨삭|맞춤|피드백|스크리닝|레드팀|기업분석|모
 
 모듈 본문은 원래 따로 있던 스킬이라 서로를 옛 이름으로 부른다. 이 묶음에서는 같은 이름의 모듈로 읽는다: `resume-line-review`, `resume-tailor`, `hiring-prep-doc-feedback`, `hiring-sim-resume-review`, `hiring-sim-resume-redteam`, `company-research`, `mock-interview`.
 
-다음은 이 묶음에 없다: `/job_search`, `/strategy`, `/salary`, `/cover_letter`, `/retro`, `experience-bank`, `job-description-analyzer`, `cartesian-doubt`, `hiring-sim-portfolio-redteam`, `hiring-sim-interview`, jobstack `bin/` 스크립트(`jobstack-view`, `jobstack-exp.mjs`, `jobstack-defense-map.mjs`, `jobstack-netpay`, `jobstack-learn`, `jobstack-cron`, `fetch-jobs.mjs`, `is-fetch.py`, `bin/data/*` 등. preamble이 `_JS_BIN=unresolved`로 알려 준다). 모듈이 이것들을 부르는 단계는 건너뛰고, 필요한 자료는 사용자에게 요청한다.
+다음은 이 묶음에 없다: `/job_search`, `/strategy`, `/salary`, `/cover_letter`, `/retro`, `experience-bank`, `job-description-analyzer`, `cartesian-doubt`, `hiring-sim-portfolio-redteam`, `hiring-sim-interview`, `hiring-sim-coding-test`, `hiring-prep-interview`, jobstack `bin/` 스크립트(`jobstack-view`, `jobstack-exp.mjs`, `jobstack-defense-map.mjs`, `jobstack-netpay`, `jobstack-learn`, `jobstack-cron`, `fetch-jobs.mjs`, `is-fetch.py`, `bin/data/*` 등. preamble이 `_JS_BIN=unresolved`로 알려 준다). 모듈이 이것들을 부르는 단계는 건너뛰고, 필요한 자료는 사용자에게 요청한다.
 
 ## 상태 파일
 

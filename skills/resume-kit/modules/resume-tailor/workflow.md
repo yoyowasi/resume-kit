@@ -136,7 +136,7 @@ Incorporate job description keywords while staying truthful.
 
 **Target Position:** [Job Title]
 **Company:** [Company Name]
-**Requirement Coverage (No numeric score):** [Must-have met / gap summary]
+**요구 사항 충족 현황(점수 없음):** [Must-have met / gap summary]
 
 ### Summary Customization
 **Current:** [Your current summary]

@@ -245,6 +245,8 @@ Write로 두 파일을 모두 저장합니다.
 
 ### Phase 5.5 -- 경험 카드 연결 (선택, EXPERIENCES_EXISTS=true 일 때만)
 
+> **이 묶음에서는:** `jobstack-exp.mjs`(경험 카드 CLI)와 experience-bank가 포함되어 있지 않다. 원본 jobstack이 따로 설치돼 `$_JS_BIN/jobstack-exp.mjs`가 있을 때만 이 절을 따르고, 없으면 이 절 전체를 건너뛰고 완료 상태에 "경험 카드 연결 생략(도구 없음)"이라고 적는다.
+
 리포트를 저장한 뒤, 저장된 경험 카드에 이 기업 기준의 **입사 후 적용**(STAR-R 의 R) 문장을 붙입니다. 규칙은 `${CLAUDE_SKILL_DIR}/modules/company-research/references/experience-methods.md` §7 — 저장 직전에 Read 합니다. 카드 생성·수정은 experience-bank 소관이므로 여기서는 `apply` 만 씁니다.
 
 ```bash
@@ -278,7 +280,7 @@ Write로 두 파일을 모두 저장합니다.
 
 ### 다음 스킬 추천
 
-기업분석 완료 후 자연스러운 다음 단계를 추천합니다:
+기업분석 완료 후 자연스러운 다음 단계를 추천합니다. 이 묶음에 있는 것은 `resume-kit`의 모듈(이력서 조정은 `resume-tailor`, 면접 준비는 `mock-interview`)뿐이고, `/cover_letter`·`/salary`는 없으므로 이름만 안내하지 말고 "이 묶음에는 없는 기능"이라고 밝힌다:
 
 - 프로필이 없었다면 -> "프로필을 먼저 작성하면 다음 분석이 더 정확해집니다."
 - 자소서 작성 예정이라면 -> `/cover_letter` 추천: "키워드 체크리스트를 바로 활용할 수 있습니다." (Phase 5.5 에서 연결한 카드는 `jobstack-exp.mjs list --company` 로 바로 꺼내 씁니다.)
