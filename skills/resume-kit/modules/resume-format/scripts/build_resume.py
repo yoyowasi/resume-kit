@@ -70,10 +70,13 @@ STYLE = {
 }
 BLANK_TOKEN = '{빈칸}'
 BLANK = '\u00a0' * 26   # 줄 끝에서도 밑줄이 남도록 NBSP. 연락처 3칸이 한 줄에 들어가는 길이
+# 이메일은 영문·숫자 주소만(앞에 붙은 한글은 빼고), 알려진 사이트는 하위 도메인(abc.tistory.com)까지 포함한다
+EMAIL_RE = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}')
 LINK_RE = re.compile(
     r'(https?://[^\s,)\]]+'
-    r'|(?:github\.com|gitlab\.com|velog\.io|tistory\.com|linkedin\.com|notion\.site|medium\.com)/[^\s,)\]]+'
-    r'|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,})'
+    r'|(?<![\w.@/-])(?:[A-Za-z0-9-]+\.)*(?:github\.com|gitlab\.com|velog\.io|tistory\.com|linkedin\.com'
+    r'|notion\.site|medium\.com)(?:/[^\s,)\]]*)?'
+    r'|(?<![A-Za-z0-9._%+-])' + EMAIL_RE.pattern + ')'
 )
 
 
@@ -455,10 +458,11 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
             raw_tok = m.group(0)
             tok = raw_tok.rstrip('.;:')
             trail = raw_tok[len(tok):]
-            if '@' in tok and not tok.startswith(('http://', 'https://')):
-                uri = f'mailto:{tok}'
-            elif tok.startswith(('http://', 'https://')):
+            # '@'가 있어도 velog.io/@아이디 같은 주소는 웹 링크다. 주소 전체가 이메일 꼴일 때만 mailto
+            if tok.startswith(('http://', 'https://')):
                 uri = tok
+            elif EMAIL_RE.fullmatch(tok):
+                uri = f'mailto:{tok}'
             else:
                 uri = f'https://{tok}'
             _add_hyperlink(p, tok, uri, size=size, color=color, bold=bold)
