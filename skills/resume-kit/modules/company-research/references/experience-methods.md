@@ -4,6 +4,16 @@
 
 ---
 
+## 목차
+
+- §1. 경험 전환 6단계
+- §2. 문제·역할·행동·결과 4분리
+- §3. 수치 폴백 5기준 + 대체 4종
+- §4. 추상어→질문 전환표
+- §5. 약한 문장 5유형 + 보강
+- §6. 어조 전환 3공식
+- §7. STAR-R 서술 프레임 (R = 입사 후 적용)
+
 ## §1. 경험 전환 6단계
 
 **적용 시점**: 소재 발굴·초안 작성 (경험 1건을 카드 1장으로 구조화할 때)
@@ -108,7 +118,7 @@
 | R | Result | `change` + `numbers` | §1 5단계·§3 |
 | R | 입사 후 적용 | `apply_plans[].plan` (+`basis`·`source`) | 기업당 1문장, 아래 규칙 |
 
-두 번째 R 은 **입사 후 적용**이다 — 일반 STARR·STAR-L 이 마지막 글자를 '성찰·배운 점'으로 두는 것과 의도적으로 다르다. "많은 것을 배웠습니다" 류 마무리는 §2 피해야 할 표현이며, 감상은 결과가 아니라 다음 **행동 변화**로 바꾼다(cover-letter 배운 점 규칙·retro 작성 규칙과 같은 계열). 저장 형식은 `experience-card-schema.md`(`apply_plans`)가, 저장은 `jobstack-exp.mjs apply` 가 맡는다.
+두 번째 R 은 **입사 후 적용**이다 — 일반 STARR·STAR-L 이 마지막 글자를 '성찰·배운 점'으로 두는 것과 의도적으로 다르다. "많은 것을 배웠습니다" 류 마무리는 §2 피해야 할 표현이며, 감상은 결과가 아니라 다음 **행동 변화**로 바꾼다(cover-letter 배운 점 규칙·retro 작성 규칙과 같은 계열). 저장 형식은 `${CLAUDE_SKILL_DIR}/modules/mock-interview/references/experience-card-schema.md`(`apply_plans`)가, 저장은 `jobstack-exp.mjs apply` 가 맡는다.
 
 **R 작성 규칙 4가지:**
 

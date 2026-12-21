@@ -8,6 +8,26 @@
 
 ---
 
+## 목차
+
+- 한국 빅테크
+  - 카카오 (Kakao)
+  - 네이버 (Naver)
+  - 라인 (LINE)
+  - 쿠팡 (Coupang)
+  - 토스 (Toss / Viva Republica)
+  - 우아한형제들 (Woowa Brothers)
+  - 당근 (Karrot / Daangn Market)
+- 글로벌 빅테크
+  - Google
+  - Amazon
+  - Meta (Facebook)
+- 스타트업 일반 프로필
+  - 초기 스타트업 (50명 미만)
+  - 성장기 스타트업 (50-200명)
+  - 스케일업 (200-500명)
+- 키워드 시그널 추론 테이블
+
 ## 한국 빅테크
 
 ### 카카오 (Kakao)

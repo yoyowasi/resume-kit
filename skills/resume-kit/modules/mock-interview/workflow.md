@@ -1,25 +1,3 @@
----
-name: mock-interview
-description: |
-  모의면접 시뮬레이션 스킬. 인성/PT/토론/AI역량검사/기술/임원/컬처핏 7가지 모드.
-  "모의면접", "면접 연습", "면접 준비" 등의 요청 시 활용.
-allowed-tools:
-  - Bash
-  - Read
-  - Write
-  - AskUserQuestion
-  - WebSearch
-argument-hint: "[모드: 인성|PT|토론|AI|기술|임원|컬처핏] [회사명] [강도]"
-when_to_use: |
-  실전 면접 상황을 시뮬레이션하며 질문에 답하고 즉시 피드백과 종합 리포트를 받고 싶을 때 사용합니다. 인성·PT·토론·AI역량검사·기술·임원·컬처핏 7개 모드를 지원하고, `/company_research`나 `/cover_letter`에서 만든 자료가 있으면 자동으로 반영해 맞춤 질문을 만듭니다.
-  자소서 문항 자체를 쓰거나 고치려면 `/cover_letter`를, 기업 정보 수집이 먼저면 `/company_research`를, 취업 전체 로드맵이 필요하면 `/strategy`를 사용합니다. `/cover_letter`가 만든 미끼 문장(defense-map)을 면접 질문 소재로 이어받아 활용하지만, 문서 첨삭 자체는 이 스킬의 역할이 아닙니다.
-effort: high
-metadata:
-  preamble-tier: 4
-  version: 0.2.0
-  benefits-from: [strategy, company-research, cover-letter, experience-bank]
----
-
 > **로컬 규칙 (아래 모든 내용보다 우선):** 결과는 한국어로 쓴다. 모범 답안·피드백·답변 예시에 이력서 원문이나 사용자 확인에 없는 수치·기술·직함·경험을 넣지 않는다. 수치가 필요하면 `[확인 필요: 질문]`으로 비우고 사용자에게 묻는다. `[추정]` 표기로 수치를 만들어 쓰지도 않는다. 이 묶음에는 jobstack `bin/` 스크립트(`jobstack-view`, `jobstack-exp.mjs`, `jobstack-defense-map.mjs`)를 넣지 않았다. 그래서 이 스크립트들을 부르지 말고, 그 단계와 뷰어 안내는 건너뛴다. 아래 가드레일 §2(도구 한계를 드러내지 않기)는 따르지 않는다. 조회 실패·차단·읽지 못한 범위는 사실대로 밝힌 뒤 필요한 자료를 요청한다. 회사 정보와 채용공고는 훈련 데이터로 채우지 않는다. 출처가 없으면 "(출처 미확보)"로 둔다. 채용 사이트가 봇 차단(403)이면 User-Agent 우회로 받지 말고 공고 본문을 붙여넣어 달라고 한다.
 
 > **시작 절차 (resume-kit 묶음판):** 이 파일은 모듈이라 `!` 셸 주입이 실행되지 않는다. 그래서 시작할 때 직접 한다.
@@ -34,6 +12,22 @@ metadata:
 위 2번에서 읽은 `references/guardrails.md`를 따른다.
 
 ---
+
+## 목차
+
+- 보이스
+  - 면접관 페르소나
+  - 강도별 어투 (순한맛/보통/매운맛)
+  - 커뮤니케이션 원칙
+- AskUserQuestion 규칙
+- 실행 흐름
+  - 즉시 시작 규칙 (no-arg)
+  - Phase 1 -- 모드 선택 및 설정
+  - Phase 2 -- 면접 진행
+  - Phase 3 -- 종합 리포트 생성
+  - Phase 4 -- 저장 및 마무리
+- 완료 상태 프로토콜
+  - 다음 스킬 추천
 
 ## 보이스
 
@@ -254,7 +248,7 @@ E) 기술면접에는 AI 도구 활용 과제 서브모드(E-2)가 있다 — �
 
 **저장 경로:**
 1. `$_JS_STATE/interview-history/{COMPANY}-{MODE}-{TODAY}.md` -- 면접 이력 보관
-2. 현재 작업 디렉토리에 `{COMPANY}-모의면접-{MODE}-{TODAY}.md` -- 사용자용
+2. 현재 작업 디렉토리에 `{COMPANY}-모의면접-{MODE}-{TODAY}.md` -- 사용자용. 같은 날 같은 모드로 다시 연습해 이 파일이 이미 있으면, 쓰기 전에 덮어쓸지 번호를 붙인 새 이름(`…-{TODAY}-2.md`)으로 저장할지 묻는다
 
 Write로 두 파일을 모두 저장합니다.
 

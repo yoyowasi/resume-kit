@@ -1,11 +1,22 @@
----
-name: resume-tailor
-description: Customize resume for specific job postings while maintaining truthfulness
----
-
 # Resume Tailor
 
 > **Local rule (overrides everything below):** Never add numbers, skills, tools, or titles that are not already in the source resume or confirmed by the user. The example metrics in this file (e.g. "5 departments") are illustrations only — do not copy that pattern. Add a job-posting keyword only when real experience backs it; otherwise ask the user. Write Korean resumes in Korean. Before tailoring, read `${CLAUDE_SKILL_DIR}/common/borrowed-practices.md` and apply it — especially B3 (sort job-posting keywords into: already in resume / only in source material, insert only after user confirms / nowhere, never insert, just ask) and A3–A7. The "Add missing keywords" capability below is limited to B3's second group. Do not output "Match Score" or "Estimated new match score" (rule C1 in borrowed-practices).
+
+## 목차
+
+- When to Use This Skill
+- Core Capabilities
+- The Tailoring Philosophy
+- Tailoring Process
+- Section-by-Section Tailoring Guide
+- Tailoring Templates
+- Common Tailoring Scenarios
+- Keyword Integration Rules
+- Truth vs. Tailoring Line
+- Version Management
+- Quick Tailoring Checklist
+- Output Format
+- Implementation Notes
 
 ## When to Use This Skill
 

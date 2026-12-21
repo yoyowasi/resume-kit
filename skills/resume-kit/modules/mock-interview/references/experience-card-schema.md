@@ -4,6 +4,16 @@
 
 ---
 
+## 목차
+
+- 필드
+- ai_usage 신설 사유 (U-21)
+- apply_plans 신설 사유 (STAR-R)
+- 수치 placeholder 규칙 (날조 금지)
+- 스크립트 명령 요약 (`bin/jobstack-exp.mjs`)
+- 저장 직전 검사와 파일 권한
+- 스킬 소비자
+
 ## 필드
 
 | 필드 | 타입 | 필수 | 설명 |
@@ -105,7 +115,7 @@ apply_plans:
 
 - **resume**: 카드의 `problem`/`role`/`action`/`change`/`numbers`를 경력·프로젝트 항목 초안의 근거로 인용한다. 이력서 본문은 S·T·A·R 까지만 쓰고 `apply_plans`(두 번째 R)는 쓰지 않는다.
 - **cover-letter**: 카드를 "결이요"(결론→이유→요청) 구조의 결론(성과)·이유(문제→행동) 소재로 재구성한다. 요(청)는 지원 기업과 일치하는 `apply_plans[].plan`을 우선 쓴다(`list --company`). `ai_usage`가 있는 카드는 구조화 전형의 "AI 활용 경험" 문항(U-21)에서 우선 활용 대상이 된다.
-- **mock-interview**: 카드의 `change`·`numbers`를 면접 답변 골자로 그대로 재사용해 서류와 면접의 어조·근거를 일관되게 유지한다(experience-methods.md §6 "면접까지 일관된 스토리"). 지원 기업과 일치하는 `apply_plans`는 "입사하면 이 경험을 어떻게 쓰겠나" 류 질문·답변 평가의 근거다. 미끼 문장 방어 준비는 별도 계약인 defense-map(`docs/defense-map-schema.md`)이 담당하며, 경험 카드와는 독립적으로 소비된다.
+- **mock-interview**: 카드의 `change`·`numbers`를 면접 답변 골자로 그대로 재사용해 서류와 면접의 어조·근거를 일관되게 유지한다(experience-methods.md §6 "면접까지 일관된 스토리"). 지원 기업과 일치하는 `apply_plans`는 "입사하면 이 경험을 어떻게 쓰겠나" 류 질문·답변 평가의 근거다. 미끼 문장 방어 준비는 별도 계약인 defense-map(`references/defense-map-schema.md`)이 담당하며, 경험 카드와는 독립적으로 소비된다.
 - **ncs**: `job_link_tags`(일반 직무 연결 태그)를 입력으로 받아 NCS 능력단위에 매핑한다. 능력단위 매핑 자체는 ncs 스킬의 책임이며 이 스키마·스크립트는 관여하지 않는다.
 - **career-history**: 저장된 카드를 프로젝트 인벤토리에 먼저 제시하고, 지원 기업과 일치하는 `apply_plans`가 있는 카드를 배치 우선순위에 올린다. R 문장 자체는 경력기술서에 옮기지 않는다(자소서 소관).
 - **scout-profile**: 카드의 확인된 수치·변화를 프로필 리라이팅의 근거 창고로만 읽는다.

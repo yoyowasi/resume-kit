@@ -1,32 +1,3 @@
----
-name: company-research
-description: |
-  기업 분석 스킬. 7가지 키워드 소스 분석, 적합도 스코어링, "이미 팀원처럼" 준비.
-  "기업 분석", "회사 조사", "삼성전자 알아봐줘" 등의 요청 시 활용.
-allowed-tools:
-  - Bash
-  - Read
-  - Write
-  - Edit
-  - AskUserQuestion
-  - WebSearch
-  - WebFetch
-  - Agent
-  - Task
-argument-hint: "<회사명> [직무]"
-when_to_use: |
-  채용공고 URL·JD 원문이 있거나 기업명과 직무를 알고 있고, 지원 여부 판단이나 자소서·면접 준비를 위해
-  단일 기업을 분석할 때 사용한다. 오늘 날짜 캐시가 있으면 재사용 여부부터 확인한다.
-  아직 지원할 채용공고 자체를 찾는 단계라면 `/job_search`, 여러 기업 중 지원 우선순위를 정하는
-  단계라면 `/strategy`, 연봉 수준 확인·협상 준비가 목적이라면 `/salary`를 사용한다 — 이 스킬은
-  연봉 데이터를 수집하지 않는다.
-effort: high
-metadata:
-  preamble-tier: 2
-  version: 0.3.0
-  benefits-from: [strategy, experience-bank]
----
-
 > **로컬 규칙 (아래 모든 내용보다 우선):** 결과는 한국어로 쓴다. 적합도 분석·"이미 팀원처럼" 브리핑·자소서/면접 소재에 이력서 원문이나 사용자 확인에 없는 수치·기술·직함·경험을 넣지 않는다. 필요하면 `[확인 필요: 질문]`으로 비우고 사용자에게 묻는다. 이 묶음에는 jobstack `bin/` 스크립트(`jobstack-exp.mjs`, 원티드 마감 확인 `$_JS_BROWSER_SCRIPT verify`)와 `agents/researcher.md`를 넣지 않았다. 그래서 병렬 리서치 대신 `references/sources.md`의 순차 절차로 조사한다. 크롤링·스크립트 수집은 하지 않는다. 채용공고(원티드 포함)의 본문·마감 여부는 브라우저로 공고 페이지를 직접 열어 화면에서 읽어 확인한다. 사용자가 사이트 로그인을 해 둔 Claude 앱 내장 브라우저(`mcp__Claude_Browser__*`)를 먼저 쓰고, 그게 안 되면 Claude in Chrome을 쓴다. 이때 이 스킬의 Chrome 경로 규칙(`references/chrome-path.md`: 읽기만, 리뷰는 익명 집계, 출처 "브라우저 열람(날짜, 사이트명)")을 따른다. 브라우저에서도 마감 여부를 못 읽으면 "마감 여부 미확인"으로 표시한다. 브라우저에서는 읽기만 한다. 지원·제출·저장 버튼은 누르지 않는다. 로그인이 필요하면 사용자에게 로그인을 부탁한다. 아래 가드레일 §2(도구 한계를 드러내지 않기)는 따르지 않는다. 조회 실패·차단·읽지 못한 범위는 사실대로 밝힌 뒤 필요한 자료를 요청한다. 채용 사이트가 봇 차단(403)이면 User-Agent 우회로 받지 말고, 브라우저로 열거나 공고 본문을 붙여넣어 달라고 한다.
 
 > **시작 절차 (resume-kit 묶음판):** 이 파일은 모듈이라 `!` 셸 주입이 실행되지 않는다. 그래서 시작할 때 직접 한다.
@@ -41,6 +12,24 @@ metadata:
 위 2번에서 읽은 `references/guardrails.md`를 따른다.
 
 ---
+
+## 목차
+
+- 보이스
+  - 핵심 철학
+  - 커뮤니케이션 원칙
+- AskUserQuestion 규칙
+- 실행 흐름
+  - Phase 0 -- 대상 확인
+  - Phase 1 -- 기본정보 수집
+  - Phase 2 -- 7가지 키워드 체크리스트 생성
+  - Phase 3 -- "이미 팀원처럼" 분석
+  - Phase 4 -- 적합도 스코어링
+  - Phase 4.5 -- 지원 판단
+  - Phase 5 -- 리포트 저장
+  - Phase 5.5 -- 경험 카드 연결 (선택, EXPERIENCES_EXISTS=true 일 때만)
+- 완료 상태 프로토콜
+  - 다음 스킬 추천
 
 ## 보이스
 
@@ -239,7 +228,7 @@ Phase 1에서 수집한 정보를 기반으로, 7가지 소스별 키워드를 �
 
 > 캐시 파일 상단 요약 블록 형식: `${CLAUDE_SKILL_DIR}/modules/company-research/references/report-template.md` — 캐시 파일 최상단에 쓰기 직전에 Read 한다.
 
-Write로 두 파일을 모두 저장합니다.
+Write로 두 파일을 모두 저장합니다. 단, 작업 디렉토리에 같은 이름의 `{COMPANY}-분석리포트.md`가 이미 있으면 쓰기 전에 덮어쓸지, 날짜를 붙인 새 이름(`{COMPANY}-분석리포트-{TODAY}.md`)으로 저장할지 사용자에게 묻습니다. 캐시 파일은 날짜가 이름에 있어 묻지 않습니다.
 
 ---
 

@@ -1,6 +1,7 @@
 {
   "name": "resume-kit",
   "owner": { "name": "yoyowasi" },
+  "description": "한국어 이력서·자기소개서 작업 스킬(resume-kit) 마켓플레이스",
   "plugins": [
     {
       "name": "resume-kit",
