@@ -1,7 +1,5 @@
 # AI Engineer (LLM/ML 응용) — 시장 기대 역량 (엔진 D)
 
-> 사용 규칙·공통 기준은 `../position-competency-map.md` 참조. 여기선 AI 엔지니어 직군만.
-
 **핵심 기대 역량**
 - **LLM 앱·RAG**: chunking·embedding 전략, 벡터 검색(ANN)·**하이브리드(BM25+vector)**·re-ranking, 컨텍스트 구성, 프롬프트 엔지니어링.
 - **평가·신뢰성**: **eval 파이프라인**(정답셋·지표), 할루시네이션을 *측정*하는 법, citation·가드레일, 재현성.

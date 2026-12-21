@@ -1,7 +1,5 @@
 # Robotics Engineer — 시장 기대 역량 (엔진 D)
 
-> 사용 규칙·공통 기준은 `../position-competency-map.md` 참조. 여기선 로보틱스 직군만.
-
 **핵심 기대 역량**
 - **ROS/ROS2**: 노드·토픽·서비스·액션 설계, DDS/QoS, launch·TF(좌표변환).
 - **제어**: PID/MPC, 실시간 제어 루프(결정론), 상태 추정(Kalman/EKF).

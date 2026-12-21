@@ -1,5 +1,5 @@
 # 종합 리포트 템플릿
-mock-interview 스킬 SKILL.md Phase 3에서, 종합 리포트를 작성하기 직전 Read 한다.
+mock-interview 모듈 Phase 3에서, 종합 리포트를 작성하기 직전 Read 한다.
 
 ```markdown
 # 모의면접 결과 리포트

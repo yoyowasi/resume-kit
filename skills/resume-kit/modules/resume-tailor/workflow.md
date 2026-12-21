@@ -1,322 +1,89 @@
-# Resume Tailor
+# 공고 맞춤 이력서 조정 (Resume Tailor)
 
-> **Local rule (overrides everything below):** Never add numbers, skills, tools, or titles that are not already in the source resume or confirmed by the user. The example metrics in this file (e.g. "5 departments") are illustrations only — do not copy that pattern. Add a job-posting keyword only when real experience backs it; otherwise ask the user. Write Korean resumes in Korean. Before tailoring, read `${CLAUDE_SKILL_DIR}/common/borrowed-practices.md` and apply it — especially B3 (sort job-posting keywords into: already in resume / only in source material, insert only after user confirms / nowhere, never insert, just ask) and A3–A7. The "Add missing keywords" capability below is limited to B3's second group. Do not output "Match Score" or "Estimated new match score" (rule C1 in borrowed-practices).
+> **로컬 규칙 (아래 모든 내용보다 우선):** 원문 이력서나 사용자 확인에 없는 수치·기술·도구·직함을 넣지 않는다. 이 파일의 예시는 형식 예시일 뿐 그 내용을 따라 쓰지 않는다. 공고 키워드는 실제 경험이 받쳐 줄 때만 넣고, 아니면 사용자에게 묻는다. 한국어 이력서는 한국어로 쓴다. 맞춤을 시작하기 전에 `${CLAUDE_SKILL_DIR}/common/borrowed-practices.md`를 읽고 적용한다. 특히 B3(공고 키워드를 세 묶음으로 나눈다: 이력서에 이미 있음 / 근거 자료에만 있어 사용자 확인 뒤에만 넣음 / 어디에도 없어 넣지 않고 묻기만 함)과 A3~A7을 따른다. 매칭 점수는 내지 않는다(borrowed-practices C1).
+
+공고 하나에 맞춰 이력서의 요약·기술 순서·항목 순서·표현을 조정한다. 사실을 새로 만들지 않고, 이미 있는 사실 중 공고와 맞닿는 것을 앞에 둔다. 아래에서 "공고"는 지원할 채용공고 본문, "항목"은 회사·프로젝트 아래 개조식 한 줄을 말한다.
 
 ## 목차
 
-- When to Use This Skill
-- Core Capabilities
-- The Tailoring Philosophy
-- Tailoring Process
-- Section-by-Section Tailoring Guide
-- Tailoring Templates
-- Common Tailoring Scenarios
-- Keyword Integration Rules
-- Truth vs. Tailoring Line
-- Version Management
-- Quick Tailoring Checklist
-- Output Format
-- Implementation Notes
+- 절차
+- 조정 기준과 예시
+- 출력 형식
+- 제출 전 점검
 
-## When to Use This Skill
+## 절차
 
-Use this skill when the user wants to:
-- Customize their resume for a specific job posting
-- Adjust their resume to match job requirements
-- Create a targeted version of their resume
-- Mentions: "tailor resume", "customize resume", "target role", "specific job", "match job description"
+1. **공고 분석.** `borrowed-practices.md` B1~B6대로 공고 문구를 먼저 인용하고, 필수·우대·추론 요건을 나눈다.
+2. **키워드 분류.** 공고 키워드를 B3의 세 묶음으로 나눈다. 이력서에 넣을 수 있는 것은 첫째 묶음과, 둘째 묶음 중 사용자가 확인한 것뿐이다. 셋째 묶음은 "해 본 적이 있는지" 질문으로만 남긴다.
+3. **조정안 작성.** 아래 "조정 기준과 예시"대로 요약 → 기술 → 경력 순서로 조정안을 만든다.
+4. **전후 비교.** 조정안마다 원문과 대조해 새로 생긴 수치·고유명사·도구·직함·기간이 있는지 표시한다(A3). 근거가 없으면 그 조정안은 내지 않는다.
+5. **출력과 선택.** "출력 형식"대로 보여 주고, 사용자가 반영할 번호를 고른 뒤에만 파일을 고친다. 이력서는 사용자 이름으로 제출되는 문서라 무엇을 바꿀지는 사용자가 정한다.
 
-Start by analyzing the job description directly (apply `borrowed-practices.md` B1–B6: quote requirements first, separate must-have/nice-to-have/inferred).
+## 조정 기준과 예시
 
-## Core Capabilities
+**요약.** 공고의 직무명·핵심 요건과 맞닿는 사실을 앞에 둔다. 경력 연수·도메인 범위는 원문보다 넓히지 않는다.
 
-- Reorder bullets within each job by relevance to target role (jobs themselves stay newest-first)
-- Adjust professional summary for specific position
-- Add missing keywords from job description
-- Modify bullet points to match job requirements
-- Maintain authenticity while optimizing match
-- Create multiple targeted resume versions
+- 공고: "검색 서비스 개발 경험(필수), Elasticsearch(우대)"
+- 원문: "4년 차 백엔드 개발자. Python·Django로 사내 문서 관리 시스템을 개발하고 문서 검색 기능을 맡음."
+- 수정안: "문서 검색 기능을 맡아 온 4년 차 백엔드 개발자. Python·Django로 사내 문서 관리 시스템 개발."
+- Elasticsearch: 이력서·근거 자료에 없음(셋째 묶음) → 넣지 않고 `[확인 필요: 검색 기능을 무엇으로 구현했나요? Elasticsearch를 써 본 적이 있나요?]`
+- 하지 않는 것: "검색 서비스 4년 차"처럼 쓰지 않는다. 4년 전부가 검색 일이었다는 새 주장이 된다.
 
-## The Tailoring Philosophy
+**기술 목록.** 공고가 강조한 기술을 앞으로 옮긴다. 목록에 없는 기술은 추가하지 않는다.
 
-**Key Principle:** You're not lying or fabricating - you're HIGHLIGHTING the most relevant parts of your true experience.
+- 공고 강조: SQL, Python, 데이터 분석
+- 원문: "Excel, 커뮤니케이션, Python, SQL, 데이터 시각화"
+- 수정안: "SQL, Python, 데이터 시각화, Excel, 커뮤니케이션"
 
-Think of your full experience as a library of achievements. Tailoring means selecting the books that best fit what each employer is looking for.
+**경력.** 회사(직장) 순서는 최신순을 그대로 둔다. 국문 이력서와 `resume-format` 모듈이 최신순을 전제로 하고, 순서가 뒤섞인 경력은 무언가를 숨기는 것처럼 읽힌다.
 
-## Tailoring Process
+- 최근 직장이 공고와 덜 맞으면: 순서는 그대로 두고 최근 직장의 항목을 옮겨 갈 수 있는 몇 개로 줄인다. 공고와 맞는 예전 직장에 항목을 더 배분하고, 요약에서 그 경력을 가리킨다.
+- 사용자가 다른 배치(예: 별도 "관련 경력" 절)를 원하면 먼저 묻고, 모든 직장에 기간을 남긴다.
+- 각 회사 안의 **항목 순서**는 공고 관련성이 높은 것부터 둔다.
 
-### Step 1: Analyze the Job (Per `borrowed-practices.md` B1–B2)
-- Identify required skills and keywords
-- Note the company's priorities
-- Understand the role's primary responsibilities
+**항목 표현.** 공고 용어로 바꿔 쓸 수 있는 것은 같은 일을 가리킬 때뿐이다. 인접 업무를 공고 용어로 바꾼 문장에는 `주의`를 붙이고 유지·완화·삭제를 묻는다(A7).
 
-### Step 2: Audit Your Resume
-For each section, ask:
-- Does this support my candidacy for THIS specific role?
-- Is there a better way to phrase this for THIS job?
-- Should this be higher or lower in priority?
+- 공고: "이해관계자 관리"
+- 원문: "여러 팀과 협업"
+- 사용자 답: "기획·디자인·QA 팀과 출시 일정을 맞췄다"
+- 수정안: "기획·디자인·QA 팀과 출시 일정 조율" (`주의`: "이해관계자 관리"라는 공고 용어로 바꾸려면 사용자가 그 일을 했다고 확인해야 한다)
+- 하지 않는 것: "5개 부서 이해관계자 관리"처럼 원문과 사용자 답에 없는 숫자·범위를 붙이지 않는다.
 
-### Step 3: Make Strategic Adjustments
+같은 키워드를 여러 번 반복해 넣지 않는다. 읽는 사람에게 부자연스럽고, 면접에서 키워드마다 경험을 물으면 답할 거리가 없다.
 
-**Professional Summary:** Rewrite to mirror the job's key requirements
-
-**Skills Section:** Reorder to put most relevant skills first, add missing keywords
-
-**Experience:** 
-- Keep jobs in reverse-chronological order (newest first). Korean resumes and the `resume-format` module expect this, and an out-of-order career reads as hiding something.
-- Swap bullet points to lead with most relevant achievements
-- Add keywords naturally into existing bullets
-
-**Education:** Highlight relevant coursework, certifications
-
-## Section-by-Section Tailoring Guide
-
-### Professional Summary
-
-This is your "elevator pitch" - customize for each application.
-
-**Generic Summary (AVOID):**
-```
-Results-driven professional with 5 years of experience in business operations. Strong analytical and communication skills. Looking for a challenging opportunity to grow.
-```
-
-**Tailored for Operations Manager Role:**
-```
-Operations Manager with 5 years optimizing supply chain processes and reducing costs by 25%. Expertise in Lean Six Sigma, vendor management, and cross-functional team leadership. Track record of improving operational efficiency while maintaining quality standards.
-```
-
-**Tailored for Project Manager Role (Same Person):**
-```
-Project Manager with 5 years leading cross-functional initiatives from concept to delivery. PMP-certified with expertise in Agile methodology, stakeholder management, and budget oversight. Track record of on-time, under-budget project delivery across $10M+ portfolios.
-```
-
-### Skills Section Reordering
-
-**Job Description Emphasizes:** Data analysis, SQL, Python, stakeholder communication
-
-**Before (Generic Order):**
-```
-Skills: Microsoft Office, Communication, Project Management, Python, SQL, Data Visualization, Leadership
-```
-
-**After (Tailored Order):**
-```
-Skills: SQL, Python, Data Analysis, Data Visualization, Stakeholder Communication, Project Management, Microsoft Office
-```
-
-### Experience Section
-
-**Strategy 1: Keep Job Order, Shift Emphasis**
-
-Do not move an older job above a newer one. If your most recent job is less relevant than a previous role:
-
-- Keep both jobs in newest-first order.
-- Shorten the less relevant recent job to its few most transferable bullets.
-- Give the relevant older job more bullets, and point to it from the professional summary.
-- If the user explicitly wants a different layout (for example a separate "관련 경력" section), ask first and keep dates on every job.
-
-**Strategy 2: Swap Bullet Order**
-
-Lead with bullets most relevant to the target role.
-
-**Applying for Management Role - Lead with:**
-- "Led team of 12..."
-- "Managed budget of $2M..."
-
-**Applying for Technical Role - Lead with:**
-- "Developed automated system..."
-- "Analyzed 500K+ data points..."
-
-**Strategy 3: Adjust Bullet Language**
-
-Incorporate job description keywords while staying truthful.
-
-**Job Description Says:** "stakeholder management"
-**Your Bullet Says:** "Worked with various teams"
-**Tailored Version:** "Managed stakeholder relationships across 5 departments, ensuring alignment on project priorities"
-
-## Tailoring Templates
-
-### For Each Job Application, Create:
+## 출력 형식
 
 ```markdown
-## RESUME TAILORING PLAN
+# 공고 맞춤 조정안
 
-**Target Position:** [Job Title]
-**Company:** [Company Name]
-**요구 사항 충족 현황(점수 없음):** [Must-have met / gap summary]
+## 대상: [공고 직무명] — [회사명]
 
-### Summary Customization
-**Current:** [Your current summary]
-**Tailored:** [Rewritten for this role]
+### 공고 요건 대조 (점수 없음)
+| 요건 | 구분 | 이력서 근거 | 묶음 |
+|------|------|-------------|------|
+| [요건] | 필수/우대 | [항목 인용 또는 "없음"] | 1 이미 있음 / 2 확인 필요 / 3 넣지 않음 |
 
-### Skills Reordering
-**Current Order:** [List]
-**New Order:** [Reordered list with added keywords]
-**Keywords Added:** [New skills from JD]
+### 조정안
+| 번호 | 위치 | 원문 | 수정안 | 새 주장 | 이유 |
+|------|------|------|--------|---------|------|
+| 1 | 요약 | [원문] | [수정안] | 없음 / 있음(내용) | [맞닿는 공고 요건] |
+| 2 | 기술 | [원래 순서] | [바꾼 순서] | 없음 | [공고 강조 순서] |
+| 3 | [회사명] 항목 순서 | [원래 순서] | [바꾼 순서] | 없음 | [이유] |
 
-### Experience Adjustments
+### 확인 질문
+- [셋째 묶음 키워드·둘째 묶음 키워드마다 `[확인 필요: 질문]`]
 
-**Job 1: [Title]**
-- Bullet to emphasize: [Which bullet to lead with]
-- Keyword to add: [What phrase to incorporate]
-- Bullet to de-emphasize: [Move down or remove if space needed]
-
-**Job 2: [Title]**
-[Same structure]
-
-### Other Adjustments
-- Education: [Any relevant coursework to add]
-- Certifications: [Any to highlight]
-- Projects: [Relevant projects to include]
+### 요약
+- 조정안 [N]개, 확인 질문 [M]개
+- 공고 필수 요건 중 이력서에 근거가 없는 것: [목록]
 ```
 
-## Common Tailoring Scenarios
+## 제출 전 점검
 
-### Scenario 1: Technical Role at Non-Tech Company
-
-**Challenge:** They want technical skills but also business acumen
-
-**Strategy:**
-- Lead with technical achievements
-- Include business impact in every technical bullet
-- Add "translated technical concepts for business stakeholders"
-
-### Scenario 2: Management Role (But You've Done Both IC and Management)
-
-**Challenge:** Show leadership without abandoning technical credibility
-
-**Strategy:**
-- Summary: Emphasize leadership
-- Experience: Lead with team management bullets
-- Keep some technical bullets to show you understand the work
-
-### Scenario 3: Startup (But You've Worked at Big Companies)
-
-**Challenge:** Show you can thrive in ambiguity and wear many hats
-
-**Strategy:**
-- Highlight cross-functional work
-- Emphasize initiative and self-starting
-- Show scrappy, creative problem-solving
-- De-emphasize rigid processes and large team structures
-
-### Scenario 4: Big Company (But You've Worked at Startups)
-
-**Challenge:** Show you can work within structure and at scale
-
-**Strategy:**
-- Emphasize process improvement
-- Highlight work that scaled
-- Show collaboration across teams
-- Add metrics that show impact at scale
-
-## Keyword Integration Rules
-
-### DO:
-- Add keywords that truthfully describe your work
-- Use exact phrasing from job description when accurate
-- Place keywords naturally in context
-- Include keywords in multiple locations (summary, skills, experience)
-
-### DON'T:
-- Add skills you don't actually have
-- Keyword stuff (repeating same term 10x)
-- Create a different meaning than your actual experience
-- Sacrifice readability for keyword density
-
-## Truth vs. Tailoring Line
-
-**Acceptable Tailoring:**
-- Reordering true information
-- Emphasizing relevant experience
-- Using industry-standard terminology
-- Adding context to vague statements
-- Matching language style to job description
-
-**Unacceptable (Lying):**
-- Adding skills you don't have
-- Changing numbers or metrics
-- Creating fake experiences
-- Claiming titles you didn't hold
-- Stating certifications you don't have
-
-## Version Management
-
-### Maintain a Master Resume
-- Keep ONE complete document with ALL experiences
-- Include every bullet you've ever written
-- This is your "source of truth"
-
-### Create Targeted Versions
-- Name files clearly: "JohnSmith_Resume_ProductManager_TechCorp.pdf"
-- Track which version went to which company
-- Save tailoring notes for interview prep
-
-### Version Naming Convention
-```
-[LastName]_Resume_[TargetRole]_[Company]_[Date].pdf
-
-Examples:
-- Smith_Resume_PM_Google_Jan2024.pdf
-- Smith_Resume_DataAnalyst_Meta_Jan2024.pdf
-- Smith_Resume_General_Master.docx (your master file)
-```
-
-## Quick Tailoring Checklist
-
-Before submitting any resume:
-
-1. ✅ Summary mentions the exact job title/function
-2. ✅ Top 5 skills match job description's top 5 requirements
-3. ✅ Most relevant experience is positioned first
-4. ✅ Each job's top bullet addresses job's key requirement
-5. ✅ Keywords from JD appear naturally throughout
-6. ✅ Company/industry terminology is used correctly
-7. ✅ All claims are truthful
-8. ✅ File is named appropriately
-9. ✅ ATS formatting maintained
-10. ✅ Saved for interview prep reference
-
-## Output Format
-
-When tailoring a resume, provide:
-
-```markdown
-# TAILORED RESUME CHANGES
-
-## Target: [Job Title] at [Company]
-
-### Professional Summary
-**Before:** [Original]
-**After:** [Tailored version]
-**Keywords Added:** [List]
-
-### Skills Section
-**New Order:** [Reordered list]
-**Added:** [New keywords]
-**Removed:** [If any, for space]
-
-### Experience Changes
-
-**[Company Name] - [Title]**
-- Move bullet X to position 1
-- Modify bullet Y: [Before → After]
-- Add keyword "[phrase]" to bullet Z
-
-[Repeat for each relevant job]
-
-### Overall Changes Summary
-- Keywords added: X
-- Bullets modified: Y
-- Sections reordered: Yes/No
-- Unmet requirements / follow-up questions: [Count]
-```
-
-## Implementation Notes
-
-- Always start by analyzing the job description per `borrowed-practices.md` B1–B6
-- Keep tailoring changes documented for interview prep
-- Maintain master resume as source of truth
-- Never sacrifice ATS compatibility for tailoring
-- Test keyword match after tailoring
+1. 요약이 공고 직무명·기능을 가리키는가.
+2. 기술 목록 앞쪽이 공고가 강조한 기술과 맞는가(목록에 없던 기술은 넣지 않았는가).
+3. 회사 순서는 최신순 그대로이고, 각 회사 안 첫 항목이 공고 핵심 요건에 닿는가.
+4. 공고 키워드가 경험 문장 안에 자연스럽게 들어갔는가(나열·반복이 아닌가).
+5. 모든 조정안이 원문·근거 자료·사용자 확인에 있는 사실만 쓰는가(`새 주장 있음`이 남아 있지 않은가).
+6. `[확인 필요: …]` 자리표시가 제출본에 남아 있지 않은가.
+7. 표·2단 배치처럼 ATS가 잘못 읽을 수 있는 형식을 새로 만들지 않았는가.

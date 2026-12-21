@@ -1,7 +1,5 @@
 # Fullstack Engineer — 시장 기대 역량 (엔진 D)
 
-> 사용 규칙·공통 기준은 `../position-competency-map.md` 참조. 여기선 풀스택 직군만. (백엔드/프론트 세부는 필요 시 `backend.md`·`frontend.md` 추가 참조.)
-
 **핵심 기대 역량**
 - **백엔드 핵심**: API 설계(REST/GraphQL), DB 모델링, 인증/인가, 트랜잭션.
 - **프론트 핵심**: SPA/SSR, 상태관리, 렌더링 성능.

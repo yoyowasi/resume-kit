@@ -1,7 +1,5 @@
 # Embedded Engineer — 시장 기대 역량 (엔진 D)
 
-> 사용 규칙·공통 기준은 `../position-competency-map.md` 참조. 여기선 임베디드 직군만.
-
 **핵심 기대 역량**
 - **C/C++·리소스 제약**: 메모리 footprint, 정적 할당, 실시간 제약(deadline·jitter), 최적화.
 - **RTOS/bare-metal**: 태스크 스케줄링, 인터럽트(ISR), 동기화(뮤텍스/세마포어), 우선순위 역전.

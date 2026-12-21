@@ -1,6 +1,6 @@
 # 적합도 스코어링 · GAP 분석 표
 
-company-research 스킬 SKILL.md Phase 4 에서 Read 한다.
+company-research 모듈 workflow.md Phase 4 에서 Read 한다.
 
 ## 스코어링 기준
 

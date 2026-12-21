@@ -1,6 +1,6 @@
 # 리포트 저장 양식
 
-company-research 스킬 SKILL.md Phase 5 에서 Read 한다.
+company-research 모듈 workflow.md Phase 5 에서 Read 한다.
 
 ## 리포트 전체 구조
 

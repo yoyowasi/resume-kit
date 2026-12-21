@@ -1,7 +1,5 @@
 # Frontend Engineer — 시장 기대 역량 (엔진 D)
 
-> 사용 규칙·공통 기준은 `../position-competency-map.md` 참조. 여기선 프론트엔드 직군만.
-
 **핵심 기대 역량**
 - **렌더링 성능**: Core Web Vitals(LCP/CLS/INP), 번들 사이즈 최적화, code splitting·lazy loading·이미지 최적화·가상 스크롤, 리렌더 최소화(memo/가상화).
 - **상태관리 아키텍처**: 클라 상태(Redux/Zustand/Recoil) vs **서버 상태(TanStack Query/SWR)** 분리, 캐시·무효화.

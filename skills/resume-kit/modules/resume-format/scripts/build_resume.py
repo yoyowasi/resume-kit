@@ -321,7 +321,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Cm(st['page'][0]), Cm(st['page'][1])
     sec.top_margin, sec.bottom_margin, sec.left_margin, sec.right_margin = (Cm(v) for v in st['margin'])
-    sec.header_distance = sec.footer_distance = Cm(.7)
+    sec.header_distance = sec.footer_distance = Cm(.7)   # 머리말·바닥글 위치(종이 끝에서). 위아래 여백(1.5~1.6cm)보다 작아야 본문과 겹치지 않는다
     text_width = sec.page_width - sec.left_margin - sec.right_margin
     if font is None:
         font, _, _ = resolve_font(meta.get('font'))
@@ -342,7 +342,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
     normal = doc.styles['Normal']
     normal.font.size = Pt(st['body'])
     normal.paragraph_format.line_spacing = Pt(st['leading'])
-    normal.paragraph_format.space_after = Pt(3)
+    normal.paragraph_format.space_after = Pt(3)   # 문단 뒤 3pt: 개조식 줄을 구분할 만큼만 띄워 한 쪽에 더 담는다
     normal.paragraph_format.widow_control = True
     nppr = normal.element.get_or_add_pPr()
     for tag in ('w:autoSpaceDE', 'w:autoSpaceDN'):   # 한글-영문/숫자 자동 벌어짐 해제
@@ -670,7 +670,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
 
     def _footer_run(text=''):
         r = footer.add_run(text)
-        r.font.size = Pt(8)
+        r.font.size = Pt(8)   # 바닥글은 본문(10pt)보다 작게 해 본문과 구분한다
         r.font.color.rgb = grey_rgb
         return r
 

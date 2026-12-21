@@ -17,6 +17,8 @@ SKILL="${1:-$(basename "$(dirname "$HERE")")}"
 
 FOUND=""
 D="$HERE"
+# 저장소 직접 설치면 bin/ 은 scripts/ 에서 3단계 위(scripts → <skill> → skills → 루트)다.
+# 플러그인·복사 설치에서 한두 단계 더 깊어질 수 있어 여유를 두고 6단계에서 멈춘다(파일시스템 루트까지 오르지 않게).
 for _ in 1 2 3 4 5 6; do
   D="$(dirname "$D")"
   if [ -x "$D/bin/jobstack-preamble" ]; then FOUND="$D/bin/jobstack-preamble"; break; fi

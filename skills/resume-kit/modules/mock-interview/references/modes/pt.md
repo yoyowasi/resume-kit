@@ -1,5 +1,5 @@
 # PT면접 모드
-mock-interview 스킬 SKILL.md Phase 2(모드별 특수 규칙)에서, Phase 1에서 이 모드가 확정된 직후 이 파일만 Read 한다.
+mock-interview 모듈 Phase 2(모드별 특수 규칙)에서, Phase 1에서 이 모드가 확정된 직후 이 파일만 Read 한다.
 
 #### B) PT면접
 - 첫 질문에서 케이스를 제시 (3분 생각 시간 안내)

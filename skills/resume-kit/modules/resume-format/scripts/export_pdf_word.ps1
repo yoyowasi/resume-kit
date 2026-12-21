@@ -5,6 +5,8 @@
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.Encoding]::UTF8   # 오류 메시지가 깨지지 않게
 $lock=New-Object System.Threading.Mutex($false,'Local\resume-kit-word-export')
+# 앞선 변환을 최대 240000ms(4분) 기다린다. 호출하는 build_resume.py가 이 스크립트 전체에 300초 제한을 두므로,
+# 그보다 짧게 기다려야 대기 실패를 exit 2로 직접 알릴 수 있다.
 if (-not $lock.WaitOne(240000)) { Write-Output 'another Word export is still running'; exit 2 }
 $beforeIds=@(Get-Process WINWORD -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 $mineIds=@()
@@ -33,7 +35,7 @@ try {
   [void][Runtime.InteropServices.Marshal]::ReleaseComObject($taskWord)
  }
  [GC]::Collect(); [GC]::WaitForPendingFinalizers()
- Start-Sleep -Milliseconds 1500
+ Start-Sleep -Milliseconds 1500   # Quit 뒤 Word가 스스로 끝날 시간을 1.5초 준 다음, 그래도 남은 이 스크립트 몫만 강제 종료한다
  foreach ($id in $mineIds) {
   if (Get-Process -Id $id -ErrorAction SilentlyContinue) { Write-Output "stopping leftover WINWORD pid $id"; Stop-Process -Id $id -Force }
  }

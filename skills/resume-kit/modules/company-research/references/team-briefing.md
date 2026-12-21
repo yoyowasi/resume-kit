@@ -1,6 +1,6 @@
 # "이미 팀원처럼" 브리핑 템플릿
 
-company-research 스킬 SKILL.md Phase 3 에서 Read 한다.
+company-research 모듈 workflow.md Phase 3 에서 Read 한다.
 
 **앱 분석 경로 (WebSearch + WebFetch):**
 1. 앱 스토어 리뷰 분석 (최근 3개월, 별점 1-3점 위주)

@@ -1,5 +1,5 @@
 # 임원면접 모드
-mock-interview 스킬 SKILL.md Phase 2(모드별 특수 규칙)에서, Phase 1에서 이 모드가 확정된 직후 이 파일만 Read 한다.
+mock-interview 모듈 Phase 2(모드별 특수 규칙)에서, Phase 1에서 이 모드가 확정된 직후 이 파일만 Read 한다.
 
 #### F) 임원면접
 - stakeholder별 관점으로 질문: CEO=방향성·비전, CTO=기술 판단, 재무=비용 대비 효과, 법무=리스크
