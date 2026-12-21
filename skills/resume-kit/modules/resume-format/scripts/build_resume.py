@@ -33,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -723,14 +724,22 @@ def _export(docx_path, pdf_path, how):
     if how in ('auto', 'word') and sys.platform == 'win32':
         cmd = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
                str(HERE / 'export_pdf_word.ps1'), '-InputDocx', str(docx_path), '-OutputPdf', str(pdf_path)]
+        word_err = ''
         for attempt in range(2):   # Word를 연달아 띄우면 COM이 한 번 실패할 때가 있어(0x80080005) 한 번 더
-            r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                   timeout=300)
+            except subprocess.TimeoutExpired:
+                # Word가 대화상자에서 멈춘 경우. 재시도해도 같아서 LibreOffice로 넘어간다
+                word_err = '300초 안에 끝나지 않음(Word 대화상자가 떠 있는지 확인)'
+                break
             if r.returncode == 0 and pdf_path.exists():
                 return 'Word'
+            word_err = f'{r.stdout.strip()} {r.stderr.strip()}'
             if attempt == 0:
                 import time
                 time.sleep(3)
-        tried.append(f'Word 실패: {r.stdout.strip()} {r.stderr.strip()}'[:300])
+        tried.append(f'Word 실패: {word_err}'[:300])
     if how in ('auto', 'libreoffice'):
         exe = shutil.which('soffice') or shutil.which('libreoffice')
         for cand in (r'C:\Program Files\LibreOffice\program\soffice.exe',
@@ -738,14 +747,21 @@ def _export(docx_path, pdf_path, how):
             if not exe and Path(cand).exists():
                 exe = cand
         if exe:
-            subprocess.run([exe, '--headless', '--convert-to', 'pdf', '--outdir', str(pdf_path.parent),
-                            str(docx_path)], capture_output=True, timeout=240)
-            made = pdf_path.parent / (docx_path.stem + '.pdf')
-            if made.exists() and made != pdf_path:
-                made.replace(pdf_path)
-            if pdf_path.exists():
-                return 'LibreOffice'
-            tried.append('LibreOffice 변환 실패')
+            # LibreOffice는 출력 이름을 고를 수 없어(<DOCX 이름>.pdf) 빈 임시 폴더에 만든다.
+            # 같은 폴더에 만들면 변환이 실패해도 예전 PDF를 방금 만든 것으로 착각한다.
+            with tempfile.TemporaryDirectory() as tmp:
+                made = Path(tmp) / (docx_path.stem + '.pdf')
+                try:
+                    subprocess.run([exe, '--headless', '--convert-to', 'pdf', '--outdir', tmp,
+                                    str(docx_path)], capture_output=True, timeout=240)
+                except subprocess.TimeoutExpired:
+                    tried.append('LibreOffice 240초 안에 끝나지 않음(LibreOffice 창이 열려 있으면 닫고 다시 실행)')
+                    made = None
+                if made is not None:
+                    if made.exists():
+                        shutil.move(str(made), str(pdf_path))
+                        return 'LibreOffice'
+                    tried.append('LibreOffice 변환 실패(LibreOffice 창이 열려 있으면 닫고 다시 실행)')
         else:
             tried.append('LibreOffice 없음')
     return None if how == 'none' else ('; '.join(tried) or '변환기 없음')
@@ -835,7 +851,8 @@ def check(pdf_path, blocks, order, render_dir):
     starts = [sum(len(x) for x in pdf_lines[:p]) if k == 'L' and p >= 0 else p for k, p in idx]
     ordered_ok = all(p >= 0 for p in starts) and starts == sorted(starts)
     notes.append('섹션 읽기 순서 ' + ('정상' if ordered_ok else f'이상 {order} {idx}'))
-    left = re.findall(r'\[확인 필요[^\]]*\]|\[X\]|\[TODO[^\]]*\]', text)
+    # 모듈마다 자리표시 모양이 달랐다([확인 필요: …], [수치 확인 필요], [… 입력 필요], [추정]). 모두 잡는다
+    left = re.findall(r'\[[^\]\n]*(?:확인 필요|입력 필요)[^\]\n]*\]|\[추정\]|\[X\]|\[TODO[^\]]*\]', text)
     if left:
         notes.append(f'주의: 제출본에 자리표시가 남음 {left}')
     if render_dir:

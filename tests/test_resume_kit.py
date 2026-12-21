@@ -561,5 +561,53 @@ class SkillPackagingTests(unittest.TestCase):
                 self.assertTrue(target.exists(), f'Missing ref {full} -> {target} in {md_file}')
 
 
+class ExportFailureTests(unittest.TestCase):
+    """변환기가 실패하거나 멈출 때 예전 PDF를 새 PDF로 착각하지 않는지 (변환기 없이 모의로 확인)."""
+
+    def _run(self, fake_run):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            docx_path = tmp_path / '홍길동_이력서.docx'
+            docx_path.write_bytes(b'not used')
+            final_pdf = tmp_path / '홍길동_이력서.pdf'
+            final_pdf.write_bytes(b'OLD PDF')   # 지난번 빌드가 남긴 PDF
+            with mock.patch.object(build_resume.shutil, 'which', return_value='soffice'), \
+                    mock.patch.object(build_resume.subprocess, 'run', side_effect=fake_run):
+                how = build_resume.export_pdf(docx_path, final_pdf, 'libreoffice')
+            return how, final_pdf.read_bytes(), sorted(p.name for p in tmp_path.iterdir())
+
+    def test_libreoffice_produces_nothing_keeps_old_pdf_and_reports_failure(self):
+        how, data, names = self._run(lambda *a, **k: None)
+        self.assertNotEqual(how, 'LibreOffice')
+        self.assertIn('LibreOffice 변환 실패', how)
+        self.assertEqual(data, b'OLD PDF')
+        self.assertNotIn('홍길동_이력서.building.pdf', names)
+
+    def test_libreoffice_timeout_is_reported_not_raised(self):
+        def fake_run(*a, **k):
+            raise build_resume.subprocess.TimeoutExpired(cmd='soffice', timeout=240)
+        how, data, _ = self._run(fake_run)
+        self.assertIn('240초', how)
+        self.assertEqual(data, b'OLD PDF')
+
+    def test_libreoffice_success_replaces_pdf(self):
+        def fake_run(args, **k):
+            outdir = Path(args[args.index('--outdir') + 1])
+            (outdir / (Path(args[-1]).stem + '.pdf')).write_bytes(b'NEW PDF')
+        how, data, names = self._run(fake_run)
+        self.assertEqual(how, 'LibreOffice')
+        self.assertEqual(data, b'NEW PDF')
+        self.assertNotIn('홍길동_이력서.building.pdf', names)
+
+    def test_placeholder_patterns_from_all_modules_are_caught(self):
+        pat = re.compile(r'\[[^\]\n]*(?:확인 필요|입력 필요)[^\]\n]*\]|\[추정\]|\[X\]|\[TODO[^\]]*\]')
+        src = (FORMAT_DIR / 'scripts' / 'build_resume.py').read_text(encoding='utf-8')
+        self.assertIn(pat.pattern, src)
+        for s in ('[확인 필요: 재직 기간?]', '[수치 확인 필요]', '[이메일 입력 필요]', '[추정]'):
+            self.assertTrue(pat.search(s), s)
+        self.assertFalse(pat.search('[블로그](https://example.com)'))
+
+
 if __name__ == '__main__':
     unittest.main()

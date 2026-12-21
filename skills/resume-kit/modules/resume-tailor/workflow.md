@@ -19,7 +19,7 @@ Start by analyzing the job description directly (apply `borrowed-practices.md` B
 
 ## Core Capabilities
 
-- Reorder experience sections by relevance to target role
+- Reorder bullets within each job by relevance to target role (jobs themselves stay newest-first)
 - Adjust professional summary for specific position
 - Add missing keywords from job description
 - Modify bullet points to match job requirements
@@ -52,7 +52,7 @@ For each section, ask:
 **Skills Section:** Reorder to put most relevant skills first, add missing keywords
 
 **Experience:** 
-- Reorder jobs if a less recent role is more relevant
+- Keep jobs in reverse-chronological order (newest first). Korean resumes and the `resume-format` module expect this, and an out-of-order career reads as hiding something.
 - Swap bullet points to lead with most relevant achievements
 - Add keywords naturally into existing bullets
 
@@ -95,17 +95,14 @@ Skills: SQL, Python, Data Analysis, Data Visualization, Stakeholder Communicatio
 
 ### Experience Section
 
-**Strategy 1: Reorder Jobs**
+**Strategy 1: Keep Job Order, Shift Emphasis**
 
-If your most recent job is less relevant than a previous role:
+Do not move an older job above a newer one. If your most recent job is less relevant than a previous role:
 
-**Before:**
-1. Marketing Coordinator (current, but applying for data role)
-2. Data Analyst (previous, highly relevant)
-
-**After:**
-1. Data Analyst (labeled with dates, moved up)
-2. Marketing Coordinator (still included, but secondary)
+- Keep both jobs in newest-first order.
+- Shorten the less relevant recent job to its few most transferable bullets.
+- Give the relevant older job more bullets, and point to it from the professional summary.
+- If the user explicitly wants a different layout (for example a separate "관련 경력" section), ask first and keep dates on every job.
 
 **Strategy 2: Swap Bullet Order**
 
