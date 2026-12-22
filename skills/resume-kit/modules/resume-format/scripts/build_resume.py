@@ -1,9 +1,9 @@
-"""resume-kit 기본 양식: 이력서 Markdown → DOCX(+PDF, 렌더링 PNG, 자동 점검).
+"""resume-kit 이력서 양식: 이력서 Markdown → DOCX(+PDF, 렌더링 PNG, 자동 점검).
 
 쓰는 법
     python build_resume.py <이력서.md> [--out-dir 폴더] [--pdf auto|word|libreoffice|none] [--render]
 
-입력 형식은 ../templates/resume.template.md 를 본다. 요약하면:
+입력 형식은 ../templates/ 의 양식별 예시 파일을 본다. 요약하면:
     ---                         # 머리말(frontmatter)
     name: 이름
     headline: 직무 한 줄
@@ -12,7 +12,9 @@
     links: 블로그·포트폴리오 주소 (선택, 연락처 다음 줄)
     photo: 빈칸 | 사진.jpg | 없음   (선택, 기본 '빈칸' = 오른쪽 위 빈 사진 틀)
     font: 맑은 고딕            (선택, 글꼴)
-    file: 이름_직무_이력서       (선택, 파일 이름. 기본 '이름_이력서')
+    file: 이름_직무_이력서       (선택, 파일 이름. 기본 '이름_이력서', 경력기술서는 '이름_경력기술서')
+    template: 경력             (선택, 양식: 경력 | 신입 | 경력기술서 | 블라인드 | 역량중심)
+    design: 기본               (선택, 모양: 기본 | 흑백 | 기간아래)
     ---                         # 들여쓴 줄과 '- ' 목록은 앞 항목에 이어 붙인다. 위에 없는 항목은 넣지 않고 알린다
     ## 섹션                    # 요약, 경력, 프로젝트, 기술 스택, 학력, 자격 등
     ### 회사 | 직함 | 기간      # 회사(조직) 줄. 기간은 오른쪽 정렬. '회사 | 기간' 2칸도 됨. 가운데 칸이 여럿이면 ' · '로 잇는다
@@ -21,7 +23,7 @@
     #### 제목 | 기간            # '|' 있는 4단계 제목 = 프로젝트·트랙. '제목 | 소속 | 기간'이면 소속은 아랫줄, '제목 |'이면 기간 없음
     프로젝트: ...              # 제목 바로 아래, 첫 글머리표 전의 일반 줄 = 회색 메타 줄
     - 글머리표                  # **굵게** 가능. '*', '+'도 됨. 두 칸 이상 들여쓰면 하위 글머리표(한 단계)
-      들여쓴 다음 줄            # 앞 글머리표에 이어 붙인다
+      들여쓴 다음 줄            # 앞 글머리표나 '라벨 :: 값' 줄에 이어 붙인다
     링크: 주소                  # 회색 줄·글머리표·일반 줄 어디서나 '링크:'로 시작하면 주소를 연결한다
     라벨 :: 값                  # 두 칸 행(기술 스택 등)
     항목 | 설명 | 기간          # 일반 줄의 '|' = 기간 오른쪽 정렬(학력·자격 등)
@@ -79,6 +81,19 @@ STYLE = {
     'rule': 'B7C3CC', 'hairline': 'E2E8EE',
     # 간격(pt): 묶음 안은 촘촘히, 묶음 사이는 넉넉히. 제목 위 > 제목 아래
     'gap_section': 13, 'gap_group': 11, 'gap_track': 8, 'gap_bullet': 2,
+}
+# ---- 양식 종류(template:)와 모양(design:). 섹션 순서는 입력 파일이 정하고, 여기서는 순서 말고 달라지는 값만 둔다
+TEMPLATES = {
+    '경력': {},
+    '신입': {},
+    '경력기술서': {'photo': '없음', 'doc': '경력기술서', 'max_pages': 5},   # 대표 프로젝트 3~5건, 건당 1쪽 이내
+    '블라인드': {'photo': '없음'},
+    '역량중심': {},
+}
+DESIGNS = {
+    '기본': {},
+    '흑백': {'accent': '1A1D21', 'org_color': '1A1D21', 'sub': '333333', 'grey': '555555', 'rule': '1A1D21', 'hairline': 'D0D0D0'},
+    '기간아래': {'period': 'below'},   # 기간을 오른쪽 끝 대신 제목 아랫줄에 둔다
 }
 BLANK_TOKEN = '{빈칸}'
 BLANK = '\u00a0' * 26   # 줄 끝에서도 밑줄이 남도록 NBSP. 연락처 3칸이 한 줄에 들어가는 길이
@@ -339,9 +354,9 @@ def font_notes(font, auto, missing, available, variable):
 
 
 # ---------------------------------------------------------------- 입력 읽기
-HEAD_KEYS = ('name', 'headline', 'subline', 'contact', 'links', 'photo', 'font', 'file')
+HEAD_KEYS = ('name', 'headline', 'subline', 'contact', 'links', 'photo', 'font', 'file', 'template', 'design')
 LIST_KEYS = ('contact', 'links')          # 여러 줄이나 여러 번으로 나눠 쓰면 모두 이어 붙이는 항목
-SINGLE_KEYS = ('photo', 'font', 'file')   # 값이 하나뿐이라 뒤에 이어 붙이면 망가지는 항목
+SINGLE_KEYS = ('photo', 'font', 'file', 'template', 'design')   # 값이 하나뿐이라 뒤에 이어 붙이면 망가지는 항목
 # XML에 넣을 수 없거나 보이지 않는 제어 문자(PDF·메신저에서 복사할 때 섞인다). 줄을 나누는 문자(탭·줄바꿈·\x0b·\x0c·\x85)는 남긴다
 CONTROL_RE = re.compile(r'[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]')
 
@@ -352,6 +367,22 @@ class Meta(dict):
     def __init__(self, *args):
         super().__init__(*args)
         self.notes = []
+
+
+def choose_style(meta):
+    """머리말 template·design에 맞는 양식 값. 모르는 이름이면 조용히 기본으로 바꾸지 않고 멈춘다."""
+    st = dict(STYLE, doc='이력서', max_pages=2, period='right')
+    for key, table, default in (('template', TEMPLATES, '경력'), ('design', DESIGNS, '기본')):
+        name = re.sub(r'\s', '', meta.get(key) or '') or default
+        if key == 'template' and name == '기본':
+            name = default
+        if name not in table:
+            raise UserError(f"머리말 {key}에 모르는 값 '{meta[key]}' (쓸 수 있는 값: {', '.join(table)})")
+        st.update(table[name])
+        st[key] = name
+    if not meta.get('photo') and st.get('photo'):   # 사진을 직접 적었으면 그대로 따른다
+        meta['photo'] = st['photo']
+    return st
 
 
 def _unquote(v):
@@ -438,7 +469,7 @@ def parse(md):
     since_heading = False   # 제목 다음, 첫 글머리표 전인지(메타 줄 판정)
     section = ''
     list_indent = None   # 이어지는 글머리표 묶음의 첫 들여쓰기(하위 글머리표 판정)
-    open_bullet = None   # 바로 윗줄까지 이어진 글머리표의 들여쓰기. 빈 줄이나 다른 줄이 끼면 끝난다
+    open_bullet = None   # 바로 윗줄까지 이어진 글머리표나 '라벨 :: 값' 줄의 들여쓰기. 빈 줄이나 다른 줄이 끼면 끝난다
     for raw in body.splitlines():
         s = raw.strip()
         if not s:
@@ -477,10 +508,12 @@ def parse(md):
         elif ' :: ' in s:
             label, value = s.split(' :: ', 1)
             blocks.append(('row', (label.strip(), value.strip())))
+            open_bullet = indent   # 들여쓴 다음 줄은 값에 이어 붙인다
         elif above is not None and indent > above and not (
                 entry_like or GLUED_MD.match(s) or OTHER_MARK.match(s) or LINK_LABEL.match(_unmarked(s).lstrip())):
-            # 두 줄로 나눠 쓴 글머리표. 글머리표나 '링크:' 줄을 잘못 쓴 것으로 보이면 붙이지 않는다
-            blocks[-1] = (blocks[-1][0], f'{blocks[-1][1]} {s}')
+            # 두 줄로 나눠 쓴 글머리표나 '라벨 :: 값' 줄. 글머리표나 '링크:' 줄을 잘못 쓴 것으로 보이면 붙이지 않는다
+            kind, val = blocks[-1]
+            blocks[-1] = (kind, (val[0], f'{val[1]} {s}') if kind == 'row' else f'{val} {s}')
             open_bullet = above
         elif since_heading:
             blocks.append(('meta', s))
@@ -942,8 +975,10 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
         p.paragraph_format.keep_with_next = keep
         return p
 
+    below = st.get('period') == 'below'
+
     def right_period(p, period, size, title_pt):
-        if not period:   # '제목 |'처럼 기간을 일부러 비운 줄
+        if below or not period:   # '제목 |'처럼 기간을 일부러 비운 줄
             return
         p.paragraph_format.tab_stops.add_tab_stop(text_width, WD_TAB_ALIGNMENT.RIGHT)
         if title_pt + est_width(period, size, font, blank_len=14) + PERIOD_GAP > text_width / 12700:
@@ -953,6 +988,10 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
         r.font.size = Pt(size)
         r.font.color.rgb = RGBColor.from_string(st['grey'])
         runs(p, period, size=size, color=st['grey'], bold=False, blank='\u00a0' * 14)
+
+    def under_title(cells):
+        """제목 아랫줄에 쓸 글: 가운데 칸들. 기간을 아래에 두는 모양이면 기간을 맨 앞에 붙인다."""
+        return ' · '.join(c for c in (cells[-1:] if below and len(cells) > 1 else []) + cells[1:-1] if c)
 
     def section_title(text):
         _add_border(runs(doc.add_paragraph(style='Heading 1'), text), 'bottom', '6', '2', st['rule'])   # 제목 아래 얇은 선
@@ -1031,7 +1070,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
             runs(p, val[0])
             if len(val) > 1:   # 회사 | 직함(칸이 더 있으면 이어 붙임) | 기간
                 right_period(p, val[-1], 9.5, est_width(val[0], st['org'], font, bold=True))
-                mids = ' · '.join(m for m in val[1:-1] if m)
+                mids = under_title(val)
                 if mids:
                     para(mids, size=9.5, color=st['sub'], after=2, keep=True)
         elif kind == 'note':
@@ -1042,7 +1081,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
         elif kind == 'track':
             p = para(val[0], bold=True, before=st['gap_track'] if not first_in_section else 0, after=1, keep=True)
             right_period(p, val[-1], 9, est_width(val[0], st['body'], font, bold=True))
-            mids = ' · '.join(m for m in val[1:-1] if m)
+            mids = under_title(val)
             if mids:
                 para(mids, size=st['meta'], color=st['sub'], after=3 if following != 'meta' else 1, keep=True)
         elif kind == 'meta':
@@ -1069,7 +1108,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
         elif kind == 'entry':
             p = para(after=2, keep=False)
             runs(p, val[0], bold=True, blank='\u00a0' * 14)
-            mids = [m for m in val[1:-1] if m]
+            mids = [m for m in val[1:None if below else -1] if m]
             mid_text = '  ' + '  ·  '.join(mids) if mids else ''
             if mids:
                 runs(p, mid_text, blank='\u00a0' * 14)
@@ -1111,7 +1150,7 @@ def build(meta, blocks, out_path, st, base_dir=Path('.'), font=None):
     _footer_field('NUMPAGES')
 
     cp = doc.core_properties
-    cp.title = f"{meta['name']} 이력서"
+    cp.title = f"{meta['name']} {st.get('doc', '이력서')}"
     cp.subject = plain(meta['headline'])
     cp.author = cp.last_modified_by = meta['name']
     cp.comments = ''
@@ -1226,7 +1265,39 @@ PLACEHOLDER_RE = re.compile(r'\[[^\]\n]*(?:확인 필요|입력 필요)[^\]\n]*\
 BANNED_RE = re.compile(
     r'(?<![가-힣])(?:신장|키)\s*[:：]?\s*(?:1[3-9]\d|20\d)(?!\d)(?:\.\d)?\s*(?:cm|㎝|센티|(?!\s*[가-힣A-Za-z%\d-]))'
     r'|체중\s*[:：]?\s*\d|혼인|결혼 ?여부|(?<![가-힣])본적(?![가-힣])|본적지|출신 ?지역|가족 ?관계|재산\s*[:：]')
+# 블라인드 채용에서 가리는 것으로 보이는 말. '차세대'·'시간대'·'수십대'가 걸리지 않게, 줄인 학교 이름은 아는 이름이거나 졸업 같은 말이 뒤따를 때만 찾는다
+SCHOOLS = ('서울시립|서울|연세|고려|한양|성균관|서강|중앙|경희|한국외|이화여|홍익|건국|동국|숙명여|국민|숭실|세종|단국|인하|아주|부산|경북|전남|전북'
+           '|충남|충북|강원|제주|경상|인천|가천|명지|상명|광운|한밭|영남|계명|동아|부경|조선|울산|경기|포항공|홍')
+BLIND_RE = re.compile(
+    r'[가-힣A-Za-z]*(?:대학교|대학원|고등학교)|[가-힣]{2,}대학(?![가-힣])'
+    r'|(?<![가-힣])(?:' + SCHOOLS + r')대(?=$|[^가-힣]|에서|에(?![가-힣])|[을를의와과은는이가](?![가-힣]))'
+    r'|[가-힣]+(?:대|여고|공고|상고|과고|외고)(?=\s*(?:졸업|재학|휴학|중퇴|입학|출신|학사|석사|박사|동아리))'
+    r'|\b(?:KAIST|POSTECH|UNIST|DGIST|GIST)\b|카이스트|포스텍|(?i:\b\w+ (?:university|college)\b)|[\w.+-]+@[\w.-]+\.ac\.kr'
+    r'|생년월일\s*(?:[:：]|\d)|(?<!\d)(?:(?:19|20)\d\d|\d\d)년 ?생(?![가-힣])|(?<!\d)[1-6]\d세(?![가-힣])'
+    r'|(?<!\d)(?:19[5-9]\d|200\d) ?[년./-] ?\d{1,2} ?[월./-] ?\d{1,2}(?!\d)'
+    r'|(?:성별|출생(?:지|일|연도)?|거주지)\s*[:：]|(?:집|자택) ?주소'
+    r'|(?<![가-힣A-Za-z] )주소\s*[:：]?\s*[가-힣]+(?:시|도|구|군)(?![가-힣])')
 TEMPLATE_RE = re.compile(r'YYYY(?![-/A-Za-z])|경력 N년차|^(?:[^:]*:\s*)?(?:\.{3}|…)$')   # 템플릿을 채우지 않고 남긴 문구
+
+
+SAMPLE_FILES = ('resume', 'resume-junior', 'career-description', 'resume-blind', 'resume-competency')
+SHORT_SAMPLE = re.compile(r'이름$|회사명$|주제$|^직함(?: ·|$)|^맡은 일$')   # 짧아도 예시인 것이 분명한 말
+
+
+def sample_lines():
+    """양식 예시 파일의 안내 문장과 예시 이름. 제출본에 그대로 남았는지 찾는 데 쓴다. 킷이 주는 파일만 읽는다."""
+    found = set()
+    for name in SAMPLE_FILES:
+        try:
+            meta, blocks = parse((HERE.parent / 'templates' / f'{name}.template.md').read_text(encoding='utf-8'))
+        except (OSError, UnicodeDecodeError, UserError):
+            continue   # 예시 파일이 없거나 바뀌었어도 이력서는 만든다
+        cells = [meta.get(k, '') for k in ('name', 'headline', 'subline')]
+        for kind, val in blocks:
+            if kind != 'section':
+                cells += [val] if isinstance(val, str) else val[1:] if kind == 'row' else val
+        found.update(c for c in cells if BLANK_TOKEN not in c and (len(c) > 12 or SHORT_SAMPLE.search(c)))
+    return found
 
 
 def lint(meta, blocks):
@@ -1257,6 +1328,12 @@ def lint(meta, blocks):
     banned = BANNED_RE.findall(text)
     if banned:
         notes.append(f'주의: 채용절차법상 요구 금지 항목으로 보이는 말 {sorted(set(banned))} (format-guide 2절)')
+    if re.sub(r'\s', '', meta.get('template') or '') == '블라인드':
+        hidden = sorted({m.group(0) for v in flat_values(meta, blocks) for m in BLIND_RE.finditer(plain(v))})
+        if hidden:
+            notes.append(f'주의: 블라인드 양식에 학교·나이·성별·주소로 보이는 말이 있음 {hidden[:5]} (공고 안내를 보고 지운다)')
+        if (meta.get('photo') or '없음').strip().lower() not in NO_PHOTO:
+            notes.append('주의: 블라인드 양식인데 사진이 들어감 (공고가 사진을 요구할 때만 넣는다)')
     empty = [' | '.join(v) for k, v in blocks if k in ('org', 'track', 'entry') and any(not x for x in v[:-1])]
     if empty:
         notes.append(f'주의: 빈 칸이 있는 줄(|와 | 사이가 비었음) {empty[:3]}')
@@ -1266,7 +1343,8 @@ def lint(meta, blocks):
     left = PLACEHOLDER_RE.findall(text)
     if left:
         notes.append(f'주의: 제출본에 자리표시가 남음 {left}')
-    stale = [v for v in flat_values(meta, blocks) if TEMPLATE_RE.search(v.strip())]
+    samples = sample_lines()
+    stale = [v for v in flat_values(meta, blocks) if TEMPLATE_RE.search(v.strip()) or v in samples]
     if stale:
         notes.append(f'주의: 채우지 않은 템플릿 문구가 남음 {stale[:3]}')
     doubtful = [u for t in [meta.get('contact', ''), meta.get('links', '')] + [v for k, v in blocks if isinstance(v, str) and line_links(k, v)]
@@ -1333,7 +1411,7 @@ def _past_margin(page):
     return found
 
 
-def check(pdf_path, blocks, order, render_dir, meta=None):
+def check(pdf_path, blocks, order, render_dir, meta=None, st=STYLE):
     try:
         import pymupdf
     except ImportError:
@@ -1345,8 +1423,10 @@ def check(pdf_path, blocks, order, render_dir, meta=None):
     name = (meta or {}).get('name', '')
     body = ''.join(p.replace(_squash(f'{name}·{i}/{len(doc)}'), '', 1) if name and i > 1 else p for i, p in enumerate(pages, 1))
     notes = [f'쪽수 {len(doc)}']
-    if len(doc) > 2:
-        notes.append('주의: 2쪽 초과(경력 5년 미만이면 1~2쪽 권장, 자세한 내용은 경력기술서로)')
+    limit = st.get('max_pages', 2)
+    if len(doc) > limit:
+        notes.append('주의: 2쪽 초과(경력 5년 미만이면 1~2쪽 권장, 자세한 내용은 경력기술서로)' if limit == 2
+                     else f'주의: {limit}쪽 초과(대표 프로젝트 3~5건만 남기고 건당 1쪽 이내로 줄인다)')
     bullets = [plain(v) for k, v in blocks if k in ('bullet', 'subbullet')]
     missing = [b for b in bullets if _squash(b) not in body]
     notes.append(f'글머리표 {len(bullets)}개 중 PDF에 없는 것 {len(missing)}개')
@@ -1416,7 +1496,7 @@ def main():
 
 
 def _run():
-    ap = argparse.ArgumentParser(description='resume-kit 기본 양식 빌드')
+    ap = argparse.ArgumentParser(description='resume-kit 이력서 양식 빌드')
     ap.add_argument('source', type=Path)
     ap.add_argument('--out-dir', type=Path)
     ap.add_argument('--pdf', choices=['auto', 'word', 'libreoffice', 'none'], default='auto')
@@ -1431,6 +1511,7 @@ def _run():
     except OSError as e:
         raise UserError(f'입력 파일을 읽지 못했습니다: {source} ({e.strerror})') from None
     meta, blocks = parse(md)
+    st = choose_style(meta)
     out = (a.out_dir or source.parent).resolve()
     try:
         out.mkdir(parents=True, exist_ok=True)
@@ -1438,14 +1519,15 @@ def _run():
         raise UserError(f'출력 폴더를 만들지 못했습니다: {out} ({e.strerror})') from None
     # 파일명: 공백·괄호·경로 구분자 없이(format-guide 7절). 출력 폴더 밖에 쓰지 않는다
     wanted = re.sub(r'(?:\.(?:pdf|docx?))+$', '', (meta.get('file') or '').strip(), flags=re.I)   # 확장자는 빌더가 붙인다
-    stem = re.sub(r'[\s()\[\]{}/\\:*?"<>|]+|\.\.', '', wanted or f"{meta['name']}_이력서") or '이력서'
+    stem = re.sub(r'[\s()\[\]{}/\\:*?"<>|]+|\.\.', '', wanted or f"{meta['name']}_{st['doc']}") or st['doc']
     docx_path, pdf_path = out / f'{stem}.docx', out / f'{stem}.pdf'
     fonts = installed_fonts()
     # LibreOffice로 만들라고 지정했으면 Word에서 확인한 가변 글꼴 문제와 상관없으므로 거르지 않는다
     variable = set() if a.pdf == 'libreoffice' else variable_only_fonts(meta.get('font'))
     font, auto_font, missing_font = resolve_font(meta.get('font'), fonts, variable)
-    order = build(meta, blocks, docx_path, STYLE, source.parent, font=font)
+    order = build(meta, blocks, docx_path, st, source.parent, font=font)
     print(f'DOCX: {docx_path}')
+    print(f"양식: {st['template']} · 모양: {st['design']}")
     found = bool(set(_font_keys(font)) & fonts)
     print(f'글꼴: {font}' + ((' (자동 선택)' if found else ' (기본값)') if auto_font else ''))
     for n in font_notes(font, auto_font, missing_font, fonts, variable):
@@ -1460,7 +1542,7 @@ def _run():
     how = export_pdf(docx_path, pdf_path, a.pdf)
     if how in ('Word', 'LibreOffice'):   # 이번에 새로 만든 PDF만 점검(실패 시 남은 예전 PDF는 점검하지 않음)
         print(f'PDF: {pdf_path} ({how})')
-        result = check(pdf_path, blocks, order, out / '_render' if a.render else None, meta)
+        result = check(pdf_path, blocks, order, out / '_render' if a.render else None, meta, st)
         notes, bad = result if isinstance(result, tuple) else (result, False)
         print('\n'.join(notes))
         sys.exit(1 if bad else 0)

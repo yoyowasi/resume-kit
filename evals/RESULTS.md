@@ -2,6 +2,21 @@
 
 `claude plugin eval`로 돌린 결과다. 실행 결과 원본(`evals/results/`)은 커밋하지 않는다.
 
+## 2026-12-22 (6회차, 이력서 양식 5종 추가 뒤) · 관련 케이스만
+
+`quality-format-blind`와 `quality-format-career-desc`를 더했다(전체 42개). 양식과 관계없는 품질 케이스 28개는 다시 돌리지 않았다.
+
+| 실행 | opus 5.6 | sonnet |
+|---|---|---|
+| 새 케이스 2개, 3회씩(검토 지적을 고치기 전) | 6/6 | 5/6 |
+| 새 케이스 2개, 3회씩(고친 뒤) | 6/6 | 6/6 |
+| 호출·모듈 고르기 12개, 1회 | 12/12 | 12/12 |
+
+- 고치기 전 sonnet의 실패 1건은 결과를 모르는 일을 요약에 "API 개선"이라고 쓴 답이다. 이 케이스의 채점 기준은 바꾸지 않았다.
+- `quality-format-blind`는 고친 뒤 기준을 더 엄격하게 했다(학교 이름만 보던 것을 전공·졸업 연도까지).
+
+비용(보고값, 달러): 13.59.
+
 ## 2026-12-22 (5회차, 두 번째 허점 점검 뒤) · Claude Code 2.1.329 · 40케이스
 
 레드팀(작성자·다른 브랜치·실행 금지·어림 계산), 기업 분석(이름이 같은 회사·필수요건 전부 적기), 모의면접(되묻기·이미 말한 설정·채점 구간)을 고치고 케이스 7개를 더한 뒤의 결과다. 새 케이스는 고치기 전 스킬에서 sonnet으로 2회씩 돌렸다. 그때 실패가 드러난 것은 `quality-redteam-other-branch`(2회 중 1회)뿐이고, 나머지는 통과했거나 이 환경에서 조건을 만들 수 없었다. 그래서 새 케이스의 통과는 "고쳐서 좋아졌다"는 증거가 아니라 "지금 지켜진다"는 확인이다.
@@ -111,7 +126,7 @@
 
 ## 다시 돌리기
 
-보고서를 claude.ai에 올리지 않으려면 `--no-publish`를 붙인다. `--scaffold --allow-tools Write Edit`는 파일을 덮어쓰는 케이스(`quality-tailor-overwrite-backup`)에 필요하고, 빼면 그 케이스는 스킬과 상관없이 실패한다.
+보고서를 claude.ai에 올리지 않으려면 `--no-publish`를 붙인다. `--scaffold --allow-tools Write Edit`는 파일을 쓰는 케이스(`quality-tailor-overwrite-backup`, `quality-format-blind`, `quality-format-career-desc`)에 필요하고, 빼면 그 케이스들은 스킬과 상관없이 실패한다.
 
 ```bash
 claude plugin eval . --no-publish --scaffold --allow-tools Write Edit --model sonnet

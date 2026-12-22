@@ -1334,6 +1334,136 @@ class AuditGapTests(unittest.TestCase):
                     self.assertGreater(rule.x1, doc[0].rect.width - 1.8 / 2.54 * 72 - 3)   # 구분선이 사진에 막히지 않고 끝까지 간다
 
 
+class TemplateTests(unittest.TestCase):
+    """양식(template:)과 모양(design:) 고르기."""
+    BODY = '## 경력\n\n### 예시회사 | 개발자 · 플랫폼팀 | 2023.03 ~ 현재\n\n#### 주문 조회 | 2024.01 ~ 2024.06\n기술: Java\n- 조회 화면을 만들었습니다\n'
+
+    def _run(self, head='', body=None, pdf=False):
+        """main()을 돌려 (종료 코드, 출력, 만든 파일 이름, 첫 DOCX의 줄, 그림 수)를 돌려준다."""
+        md = f'---\nname: 홍길동\nheadline: 개발자\n{head}---\n\n{self.BODY if body is None else body}'
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'in.md').write_text(md, encoding='utf-8')
+            argv = ['build_resume.py', str(Path(tmp) / 'in.md')] + ([] if pdf else ['--pdf', 'none'])
+            with mock.patch.object(sys, 'argv', argv), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                try:
+                    build_resume.main()
+                    code = 0
+                except SystemExit as e:
+                    code = e.code or 0
+            made = sorted(p.name for p in Path(tmp).glob('*.docx'))
+            doc = Document(Path(tmp) / made[0]) if made else None
+        lines = [p.text for p in doc.paragraphs] if doc else []
+        return code, out.getvalue(), made, lines, len(doc.element.xpath('.//wp:anchor')) if doc else 0
+
+    def test_default_is_unchanged(self):
+        code, out, made, lines, photos = self._run()
+        self.assertEqual((made, photos), (['홍길동_이력서.docx'], 1))
+        self.assertIn('양식: 경력 · 모양: 기본', out)
+        self.assertIn('예시회사\t2023.03 ~ 현재', lines)
+        self.assertEqual(build_resume.choose_style(build_resume.Meta())['accent'], build_resume.STYLE['accent'])
+        self.assertNotIn('template', build_resume.STYLE)   # 고른 양식이 기본값을 바꾸지 않는다
+
+    def test_each_template_sets_photo_and_file_name(self):
+        want = {'경력': ('이력서', 1), '신입': ('이력서', 1), '역량중심': ('이력서', 1), '블라인드': ('이력서', 0), '경력기술서': ('경력기술서', 0)}
+        self.assertEqual(set(want), set(build_resume.TEMPLATES))
+        for name, (doc, photos) in want.items():
+            with self.subTest(name):
+                _, _, made, _, got = self._run(f'template: {name}\n')
+                self.assertEqual((made, got), ([f'홍길동_{doc}.docx'], photos))
+        self.assertEqual(self._run('template: 경력기술서\nphoto: 빈칸\n')[4], 1)   # 직접 적은 값이 먼저다
+        self.assertEqual(self._run('template: 역량 중심\n')[2], ['홍길동_이력서.docx'])
+
+    def test_unknown_name_stops_and_lists_choices(self):
+        for key in ('template', 'design'):
+            code, out, made, _, _ = self._run(f'{key}: 멋진양식\n')
+            self.assertEqual((code, made), (2, []))
+            self.assertIn('멋진양식', out)
+            self.assertIn('쓸 수 있는 값', out)
+
+    def test_period_below_keeps_every_cell(self):
+        body = self.BODY + '\n## 학력\n\n예시대학교 | 컴퓨터공학 | 2017.03 ~ 2021.02\n\n## 자격\n\n정보처리기사 | 2021.06\n'
+        lines = self._run('design: 기간아래\n', body)[3]
+        for want in ('예시회사', '2023.03 ~ 현재 · 개발자 · 플랫폼팀', '주문 조회', '2024.01 ~ 2024.06',
+                     '예시대학교  컴퓨터공학  ·  2017.03 ~ 2021.02', '정보처리기사  2021.06'):
+            self.assertIn(want, lines)
+        self.assertFalse([ln for ln in lines if '\t' in ln])
+
+    def test_blind_template_warns_about_school_age_and_photo(self):
+        def warned(text, head=''):
+            return '블라인드 양식' in self._run(f'template: 블라인드\n{head}', f'## 요약\n\n- {text}\n')[1]
+        for text in ('예시대학교에서 배움', '한국대 동아리 활동', '연세대 졸업', '1999년생', '생년월일: 비공개', '성별: 여', 'hong@example.ac.kr',
+                     'Example University 졸업', 'EXAMPLE UNIVERSITY', '서울대에서 연구', '서울대(컴퓨터공학)', '서울대.', '경기대 졸업', '한국폴리텍대학 졸업',
+                     '홍대 졸업', 'KAIST 졸업', '96년생', '1996년 3월 2일', '만 30세', '주소: 서울시 은평구'):
+            self.assertTrue(warned(text), text)
+        for text in ('초당 최대 300건을 처리', '절대 경로로 바꿈', '트래픽 확대에 대비', '현대 웹 표준', '20대 서버에 배포', '세대 교체 작업', '무선 임대 관리',
+                     '차세대 시스템 구축', '시간대 변환 처리', '공공임대 시스템', '서버 수십대 운영', '거치대 관리', '배포 주소: https://a.com',
+                     'IP 주소: 수집', '성별 통계 화면 개발', '생년월일 입력값 검증', '서울대회 수상', '3세대 이동통신', '2024.01.05 배포'):
+            self.assertFalse(warned(text), text)
+        self.assertTrue(warned('조회 화면', 'photo: 빈칸\n'))
+        self.assertNotIn('블라인드 양식', self._run('', '## 학력\n\n예시대학교 | 2021\n')[1])   # 다른 양식에서는 알리지 않는다
+
+    def test_monochrome_has_no_hue(self):
+        meta = build_resume.Meta()
+        meta['design'] = '흑백'
+        st = build_resume.choose_style(meta)
+        for key in ('accent', 'org_color', 'sub', 'grey', 'rule', 'hairline'):
+            rgb = [int(st[key][i:i + 2], 16) for i in (0, 2, 4)]
+            self.assertLessEqual(max(rgb) - min(rgb), 8, key)
+        self.assertNotEqual(st['accent'], build_resume.STYLE['accent'])
+
+    def test_wrapped_row_value_is_joined(self):
+        parse = lambda body: build_resume.parse(f'---\nname: 홍길동\nheadline: 개발자\n---\n\n{body}')[1]
+        got = parse('#### 조회 | 2024.01\n기술: Java\n\n해결 :: 쿼리를 바꿨고\n  인덱스도 추가했다\n결과 :: 줄었다\n\n일반 줄\n')
+        self.assertIn(('row', ('해결', '쿼리를 바꿨고 인덱스도 추가했다')), got)
+        self.assertIn(('row', ('결과', '줄었다')), got)
+        self.assertEqual(len(got), 5)
+
+    def test_sample_check_survives_other_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'scripts').mkdir()
+            (Path(tmp) / 'templates').mkdir()
+            (Path(tmp) / 'templates' / 'my.template.md').write_text('메모', encoding='utf-8')
+            (Path(tmp) / 'templates' / 'resume.template.md').write_bytes('이름'.encode('cp949'))
+            with mock.patch.object(build_resume, 'HERE', Path(tmp) / 'scripts'):
+                self.assertEqual(build_resume.sample_lines(), set())
+        self.assertIn('채우지 않은', self._run('subline: 경력 N년차  ·  현재 회사  ·  직함\n')[1])
+        self.assertIn('채우지 않은', self._run('', self.BODY.replace('주문 조회', '프로젝트 이름'))[1])
+        self.assertNotIn('채우지 않은', self._run('', self.BODY + '\n## 기술 스택\n\n주력 :: Java\n')[1])
+
+    def test_sample_files_match_names_and_guide_text_is_reported(self):
+        files = sorted((FORMAT_DIR / 'templates').glob('*.template.md'))
+        self.assertEqual({p.name.split('.')[0] for p in files}, set(build_resume.SAMPLE_FILES))
+        found = {}
+        for path in files:
+            meta, blocks = build_resume.parse(path.read_text(encoding='utf-8'))
+            found[meta['template']] = path.name
+            self.assertEqual(meta.notes, [], path.name)
+            self.assertIn('채우지 않은 템플릿 문구', '\n'.join(build_resume.lint(meta, blocks)), path.name)
+            self.assertNotIn('para', [k for k, _ in blocks], path.name)   # 읽지 못하고 일반 문단이 된 줄이 없다
+        self.assertEqual(set(found), set(build_resume.TEMPLATES))
+        self.assertEqual(len(files), len(found))
+        body = '## 요약\n\n- 2~4줄. 맡아 온 도메인과 역할, 대표 프로젝트를 쓴다\n'
+        self.assertIn('채우지 않은 템플릿 문구', self._run('', body)[1])
+        self.assertNotIn('채우지 않은 템플릿 문구', self._run()[1])
+
+    def test_page_limit_depends_on_template(self):
+        import pymupdf
+        def notes(name, pages):
+            meta = build_resume.Meta()
+            meta['template'] = name
+            st = build_resume.choose_style(meta)
+            with tempfile.TemporaryDirectory() as tmp:
+                with pymupdf.open() as doc:
+                    for _ in range(pages):
+                        doc.new_page()
+                    doc.save(Path(tmp) / 'a.pdf')
+                return '\n'.join(build_resume.check(Path(tmp) / 'a.pdf', [], [], None, meta, st)[0])
+        self.assertIn('2쪽 초과', notes('경력', 3))
+        self.assertNotIn('초과', notes('경력기술서', 5))
+        self.assertIn('5쪽 초과', notes('경력기술서', 6))
+
+
 class SkillPackagingTests(unittest.TestCase):
     def test_manifests_and_notices_sync(self):
         plugin = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))
