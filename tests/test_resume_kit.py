@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -11,6 +13,7 @@ import unittest
 import zipfile
 import zlib
 from pathlib import Path
+from unittest import mock
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -330,7 +333,7 @@ headline: 백엔드 개발자
             order = build_resume.build(meta, blocks, docx_path, build_resume.STYLE, tmp_path)
             how = build_resume.export_pdf(docx_path, pdf_path, exporter)
             self.assertIn(how, ('Word', 'LibreOffice'))
-            notes, bad = build_resume.check(pdf_path, blocks, order, tmp_path / '_render')
+            notes, bad = build_resume.check(pdf_path, blocks, order, tmp_path / '_render', meta)
             self.assertFalse(bad, f'Missing bullets: {notes}')
             self.assertIn('섹션 읽기 순서 정상', notes)
             page_count = int(notes[0].split()[1])
@@ -342,7 +345,7 @@ headline: 백엔드 개발자
                 mg_pdf = tmp_path / 'tpl_mg.pdf'
                 build_resume.build(mg_meta, blocks, mg_docx, build_resume.STYLE, tmp_path)
                 build_resume.export_pdf(mg_docx, mg_pdf, exporter)
-                mg_notes, mg_bad = build_resume.check(mg_pdf, blocks, order, None)
+                mg_notes, mg_bad = build_resume.check(mg_pdf, blocks, order, None, mg_meta)
                 self.assertFalse(mg_bad, mg_notes)
                 self.assertEqual(int(mg_notes[0].split()[1]), 1, mg_notes)
             else:
@@ -382,7 +385,7 @@ photo: 없음
             ed_pdf = tmp_path / 'edge.pdf'
             ed_order = build_resume.build(em, eb, ed_docx, build_resume.STYLE, tmp_path)
             ed_how = build_resume.export_pdf(ed_docx, ed_pdf, exporter)
-            ed_notes, ed_bad = build_resume.check(ed_pdf, eb, ed_order, None)
+            ed_notes, ed_bad = build_resume.check(ed_pdf, eb, ed_order, None, em)
             self.assertFalse(ed_bad)
             self.assertIn('섹션 읽기 순서 정상', ed_notes)
             import pymupdf
@@ -489,7 +492,6 @@ headline: 백엔드
             self.assertIn('빈칸 1곳', r.stdout)
 
     def test_locked_output_pdf_keeps_old_file_and_reports(self):
-        from unittest import mock
         with tempfile.TemporaryDirectory() as tmp:
             final = Path(tmp) / 'r.pdf'
             final.write_bytes(b'old')
@@ -846,7 +848,7 @@ class WordExportScriptTests(unittest.TestCase):
     """실제 Word를 띄우지 않고, 가짜 Word·프로세스 목록으로 남의 Word를 건드리지 않는지 확인한다."""
 
     HARNESS = r"""
-param([string]$Script,[string]$Before,[string]$After,[int]$UserDocs=0,[string]$Visible='0',[int]$HiddenDocs=0,[string]$Fail='')
+param([string]$Script,[string]$Before,[string]$After,[int]$UserDocs=0,[string]$Visible='0',[int]$HiddenDocs=0,[string]$Fail='',[int]$Protected=0,[int]$UserProtected=0)
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
 $global:calls=New-Object System.Collections.ArrayList
 $global:started=$false
@@ -856,9 +858,9 @@ $global:docs | Add-Member ScriptMethod Open { [void]$global:calls.Add("open:$($a
   $d | Add-Member ScriptMethod Repaginate {}
   $d | Add-Member ScriptMethod ComputeStatistics { 1 }
   $d | Add-Member ScriptMethod ExportAsFixedFormat {}
-  $d | Add-Member ScriptMethod Close { $global:docs.Count=$UserDocs; if ($Fail -eq 'count') { $global:fake.Documents | Add-Member ScriptProperty Count { throw 'no answer' } -Force } [void]$global:calls.Add('close') }
+  $d | Add-Member ScriptMethod Close { $global:docs.Count=$UserDocs; $global:fake.ProtectedViewWindows.Count=$UserProtected; if ($Fail -eq 'count') { $global:fake.Documents | Add-Member ScriptProperty Count { throw 'no answer' } -Force } [void]$global:calls.Add('close') }
   $d }
-$global:fake=[pscustomobject]@{Visible=($Visible -eq '1');DisplayAlerts=-1;Documents=$global:docs;ProtectedViewWindows=[pscustomobject]@{Count=0}}
+$global:fake=[pscustomobject]@{Visible=($Visible -eq '1');DisplayAlerts=-1;Documents=$global:docs;ProtectedViewWindows=[pscustomobject]@{Count=$Protected}}
 $global:fake | Add-Member ScriptMethod Quit { [void]$global:calls.Add('quit'); if ($Fail -eq 'quit') { throw 'busy' } }
 function New-Object { param($TypeName,$ArgumentList,[string]$ComObject)
   if ($ComObject) { $global:started=$true; return $global:fake }
@@ -908,6 +910,17 @@ Write-Output "VISIBLE=$($global:fake.Visible)"
         self.assertIn('EXIT=3', out)
         self.assertIn('CALLS=\n', out.replace('\r', ''))
 
+    def test_word_with_protected_view_window_is_left_alone(self):
+        # 메일 첨부처럼 '제한된 보기'로 연 문서는 Documents에 잡히지 않는다
+        out = self._run('', '22', '-Protected', '1').replace('\r', '')
+        self.assertIn('EXIT=3', out)
+        self.assertIn('CALLS=\n', out)
+
+    def test_protected_view_window_opened_during_export_is_not_closed(self):
+        out = self._run('', '22', '-UserProtected', '1').replace('\r', '')
+        self.assertIn('CALLS=open:4:False;close\n', out)
+        self.assertIn('VISIBLE=True', out)
+
     def test_unresponsive_word_is_never_killed(self):
         out = self._run('', '22', '-Fail', 'count').replace('\r', '')
         self.assertIn('CALLS=open:4:False;close\n', out)
@@ -927,12 +940,398 @@ Write-Output "VISIBLE=$($global:fake.Visible)"
         self.assertEqual(r.stdout.strip(), '0', r.stdout + r.stderr)
 
     def test_refusal_is_not_retried(self):
-        from unittest import mock
         done = subprocess.CompletedProcess([], 3, 'Word가 이미 열려 있어 건너뜀', '')
         with mock.patch.object(build_resume.subprocess, 'run', return_value=done) as run, tempfile.TemporaryDirectory() as tmp:
             how = build_resume.export_pdf(Path(tmp) / 'r.docx', Path(tmp) / 'r.pdf', 'word')
         self.assertEqual(run.call_count, 1)
         self.assertIn('이미 열려', how)
+
+
+class AuditGapTests(unittest.TestCase):
+    """두 번째 점검(2026-12-22)에서 찾은 공백. 내용이 조용히 사라지거나 실패가 성공으로 보이는 경우를 막는다."""
+
+    def _doc(self, md, font='맑은 고딕'):
+        with tempfile.TemporaryDirectory() as tmp:
+            return _build_doc(md, tmp, font)[0]
+
+    def _links(self, doc):
+        """줄마다 (줄 글, [(글자, 연결 대상)])."""
+        rels = {r.rId: r.target_ref for r in doc.part.rels.values() if r.reltype.endswith('/hyperlink')}
+        return {p.text: [(''.join(h.xpath('.//w:t/text()')), rels[h.get(qn('r:id'))]) for h in p._p.xpath('.//w:hyperlink')]
+                for p in doc.paragraphs}
+
+    def _main(self, md, export=None, args=(), fonts=None, old_pdf=False, photo=None):
+        """main()을 같은 프로세스에서 돌려 (종료 코드, 화면 출력, 오류 출력)을 돌려준다. export는 export_pdf를 대신한다."""
+        out, err = io.StringIO(), io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'in.md').write_text(md, encoding='utf-8')
+            if old_pdf:
+                (Path(tmp) / '홍길동_이력서.pdf').write_bytes(b'OLD')
+            if photo:
+                (Path(tmp) / photo[0]).write_bytes(photo[1])
+            patches = [mock.patch.object(sys, 'argv', ['build_resume.py', str(Path(tmp) / 'in.md'), *args])]
+            if export:
+                patches.append(mock.patch.object(build_resume, 'export_pdf', export))
+            if fonts is not None:
+                patches += [mock.patch.object(build_resume, 'installed_fonts', lambda: fonts[0]),
+                            mock.patch.object(build_resume, 'variable_only_fonts', lambda *a: fonts[1])]
+            with contextlib.ExitStack() as stack, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                for p in patches:
+                    stack.enter_context(p)
+                try:
+                    build_resume.main()
+                    code = 0
+                except SystemExit as e:
+                    code = e.code or 0
+        return code, out.getvalue(), err.getvalue()
+
+    def _pdf(self, path, *pages):
+        import pymupdf
+        with pymupdf.open() as doc:
+            for lines in pages:
+                page = doc.new_page()
+                for i, line in enumerate(lines):
+                    page.insert_text((60, 72 + 20 * i), line, fontname='korea', fontsize=9)
+            doc.save(path)
+
+    # 1. 머리말
+    def test_head_unknown_keys_are_warned_not_dropped_silently(self):
+        md = '---\nname: 홍길동\nheadline: 개발자\nphone: 010-0000-0000\nemail: a@example.com\ngithub: https://github.com/example\n---\n## 요약\n- a\n'
+        note = next(n for n in _lint(md) if '모르는 항목' in n)
+        for key in ('phone', 'email', 'github'):
+            self.assertIn(f"'{key}'", note)
+        self.assertNotIn('010-0000-0000', note)
+
+    def test_head_continuation_and_list_are_joined(self):
+        for block, expected in (
+            ('contact: **전화** 010-0000-0000\n  **이메일** a@example.com', ('contact', '**전화** 010-0000-0000     **이메일** a@example.com')),
+            ('links:\n  - https://github.com/example\n  - "https://velog.io/@example"', ('links', 'https://github.com/example     https://velog.io/@example')),
+            ('links: |\n  https://a.com/x\n  **블로그** https://b.com/y', ('links', 'https://a.com/x     **블로그** https://b.com/y')),
+            ('links:\n- https://a.com/x\n- https://b.com/y', ('links', 'https://a.com/x     https://b.com/y')),
+            ('subline: 경력 3년차\n  가상회사', ('subline', '경력 3년차 가상회사')),
+            ('subline: "경력 3년차\n  가상회사"', ('subline', '경력 3년차 가상회사')),
+            ('photo:\n  p.png', ('photo', 'p.png')),
+        ):
+            meta, blocks = build_resume.parse(f'---\nname: 홍길동\nheadline: 개발자\n{block}\n---\n## 요약\n- a\n')
+            self.assertEqual(meta[expected[0]], expected[1], block)
+            self.assertEqual(build_resume.lint(meta, blocks), [], block)
+
+    def test_head_repeated_and_unreadable_lines_are_reported(self):
+        head = '---\nname: 홍길동\nheadline: 개발자\n%s\n---\n## 요약\n- a\n'
+        meta, blocks = build_resume.parse(head % 'links: https://a.com/x\nlinks: https://b.com/y')
+        self.assertEqual(meta['links'], 'https://a.com/x     https://b.com/y')
+        self.assertTrue(any('여러 번' in n and 'links' in n for n in build_resume.lint(meta, blocks)))
+        meta, blocks = build_resume.parse(head % 'font: 가글꼴\nfont: 나글꼴')
+        self.assertEqual(meta['font'], '나글꼴')
+        self.assertTrue(any('마지막 값' in n and 'font' in n for n in build_resume.lint(meta, blocks)))
+        # 콜론 없는 줄, 주소만 적은 줄, 값이 하나뿐인 항목에 이어 쓴 줄
+        for extra, lost in (('contact: 010-0000-0000\n이메일 a@example.com', '이메일 a@example.com'),
+                            ('https://github.com/example', 'https://github.com/example'), ('photo: 없음\n  메모', '메모')):
+            meta, blocks = build_resume.parse(head % extra)
+            self.assertTrue(any('빠진 줄' in n and lost in n for n in build_resume.lint(meta, blocks)), extra)
+        self.assertEqual(build_resume.parse(head % 'photo: 없음\n  메모')[0]['photo'], '없음')
+        # 주석과 빈 줄, 대문자 항목은 문제가 아니다
+        meta, blocks = build_resume.parse(head % '# 메모: 가\n\n<!-- 메모\n  둘째 줄 -->\nLinks: https://a.com/x')
+        self.assertEqual((meta['links'], build_resume.lint(meta, blocks)), ('https://a.com/x', []))
+
+    # 2. 라벨과 첫 칸의 굵게 표시
+    def test_bold_marks_in_label_and_first_cell_do_not_print_stars(self):
+        rows = '## 기술 스택\n%s :: Java\n주력 %s :: SQL\n## 자격\n%s | 가상기관 | 2021.08\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            marked, _, _ = _build_doc(HEAD + rows % ('**언어**', '**도구**', '**가상기사**'), tmp)
+            bare, _, _ = _build_doc(HEAD + rows % ('언어', '도구', '가상기사'), tmp)
+        self.assertEqual([p.text for p in marked.paragraphs], [p.text for p in bare.paragraphs])
+        self.assertFalse([p.text for p in marked.paragraphs if '*' in p.text])
+        for a, b in zip(marked.paragraphs, bare.paragraphs):
+            self.assertEqual([t.position for t in a.paragraph_format.tab_stops], [t.position for t in b.paragraph_format.tab_stops])
+            bold = ''.join(r.text for r in a.runs if r.bold)
+            self.assertEqual(bold, ''.join(r.text for r in b.runs if r.bold))
+        self.assertEqual(build_resume.parse('---\nname: **홍길동**\nheadline: h\n---\n')[0]['name'], '홍길동')
+
+    def test_bold_first_cell_breaks_period_at_same_width(self):
+        def broken(cell):
+            return any('\n' in p.text for p in self._doc(HEAD + f'## 학력\n{cell} | 2024.01 ~ 2025.01\n').paragraphs)
+        edge = next(n for n in range(30, 60) if broken('가' * n))   # 처음으로 기간이 다음 줄로 내려가는 길이
+        self.assertFalse(broken('**' + '가' * (edge - 1) + '**'))
+        self.assertTrue(broken('**' + '가' * edge + '**'))
+
+    # 3. 주소에 붙여 쓴 괄호
+    def test_attached_parenthesis_is_not_part_of_link(self):
+        for text, expected in (
+            ('github.com/hong/shop(backend)', 'github.com/hong/shop'),
+            ('https://github.com/hong/shop(React)입니다.', 'https://github.com/hong/shop'),
+            ('https://github.com/hong/shop（서버）', 'https://github.com/hong/shop'),
+            ('https://en.wikipedia.org/wiki/Java_(programming_language)', 'https://en.wikipedia.org/wiki/Java_(programming_language)'),
+            ('https://en.wikipedia.org/wiki/Java_(programming_language) 참고', 'https://en.wikipedia.org/wiki/Java_(programming_language)'),
+            ('https://a.com/lib/aa365247(v=vs.85).aspx', 'https://a.com/lib/aa365247(v=vs.85).aspx'),
+            ('https://a.com/s?q=f(x)', 'https://a.com/s?q=f(x)'),
+        ):
+            self.assertEqual([text[a:b] for a, b, _ in build_resume.find_links(text)], [expected], text)
+
+    # 4, 8. PDF 변환 실패와 Word 알림
+    def _export(self, *results, how='word'):
+        """결과마다 Word가 임시 PDF를 쓴 뒤 그 결과로 끝난 것처럼 꾸민다. (결과, 최종 PDF, 남은 파일, 화면 출력)"""
+        steps, out = list(results), io.StringIO()
+
+        def run(cmd, **k):
+            step = steps.pop(0)
+            if step[0] is not None:
+                Path(cmd[-1]).write_bytes(step[0])
+            if isinstance(step[1], Exception):
+                raise step[1]
+            return subprocess.CompletedProcess(cmd, step[1], step[2], '')
+        with tempfile.TemporaryDirectory() as tmp:
+            final = Path(tmp) / 'r.pdf'
+            final.write_bytes(b'OLD PDF')
+            with mock.patch.object(build_resume.sys, 'platform', 'win32'), mock.patch('time.sleep'), \
+                    mock.patch.object(build_resume.subprocess, 'run', side_effect=run), contextlib.redirect_stdout(out):
+                got = build_resume.export_pdf(Path(tmp) / 'r.docx', final, how)
+            return got, final.read_bytes(), sorted(p.name for p in Path(tmp).iterdir()), out.getvalue()
+
+    def test_failed_or_hung_word_export_keeps_old_pdf(self):
+        hung = build_resume.subprocess.TimeoutExpired('powershell', 300)
+        for results in ([(b'PARTIAL', 1, 'boom')] * 2, [(b'PARTIAL', hung, '')], [(b'PARTIAL', 1, 'boom'), (None, 0, 'Word export succeeded')]):
+            got, data, names, _ = self._export(*results)
+            self.assertIn('Word 실패', got)
+            self.assertEqual(data, b'OLD PDF')
+            self.assertEqual(names, ['r.pdf'])
+        got, data, names, _ = self._export((b'NEW PDF', 0, 'Word export succeeded. Pages: 1'))
+        self.assertEqual((got, data, names), ('Word', b'NEW PDF', ['r.pdf']))
+
+    def test_word_messages_after_success_are_shown(self):
+        ok = 'Word export succeeded. Pages: 1'
+        left = 'Word가 응답하지 않아 끄지 못함. 남아 있으면 작업 관리자에서 확인'
+        got, _, _, out = self._export((b'NEW', 0, f'{ok}\r\n{left}\r\n'))
+        self.assertEqual(got, 'Word')
+        self.assertIn(left, out)
+        self.assertNotIn('succeeded', out)
+        self.assertIn(left, self._export((None, 1, left), (b'NEW', 0, ok))[3])   # 다시 해서 성공해도 첫 시도의 알림을 버리지 않는다
+        self.assertEqual(self._export((b'NEW', 0, ok + '\r\n'))[3], '')
+
+    # 5. 사진 옆 머리글
+    def _photo_gap(self, head, font):
+        md = f'---\nname: 홍길동\n{head}\n---\n## 요약\n- a\n'
+        last = next(p for p, q in zip(*(lambda ps: (ps, ps[1:]))(self._doc(md, font).paragraphs)) if q.style.name == 'Heading 1')
+        return last.paragraph_format.space_after.pt
+
+    def test_first_section_starts_below_photo(self):
+        photo_pt = 3.6 / 2.54 * 72
+        # 이름 29pt, 직무 18.5pt, 연락처 14.5pt. 연락처는 실제로 한 줄인데, 글자 수로 어림하면 두 줄로 잡혀 간격이 모자랐다
+        latin = ('headline: 백엔드 개발자 | Java\ncontact: **전화** 010-0000-0000     **이메일** gildong@example.com     '
+                 '**GitHub** github.com/example-gildong')
+        for font in ('맑은 고딕', 'Noto Sans KR', '재보지않은글꼴'):
+            self.assertGreaterEqual(29 + 18.5 + 14.5 + self._photo_gap(latin, font) + 13, photo_pt, font)
+        self.assertGreater(self._photo_gap('headline: 개발자', '맑은 고딕'), 40)
+        self.assertLess(self._photo_gap('headline: 개발자\nphoto: 없음', '맑은 고딕'), 10)
+
+    # 6, 13. 글꼴
+    def _font_file(self, path, *tags):
+        path.write_bytes(b'\x00\x01\x00\x00' + struct.pack('>HHHH', len(tags), 0, 0, 0) + b''.join(t + b'\x00' * 12 for t in tags))
+        return path
+
+    def test_variable_only_fonts_are_skipped_on_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            var = self._font_file(Path(tmp) / 'NotoSansKR-Main.ttf', b'cmap', b'fvar')
+            fixed = self._font_file(Path(tmp) / 'NotoSansKR-Regular.otf', b'CFF ', b'cmap')
+            pre = self._font_file(Path(tmp) / 'PretendardVariable.ttf', b'fvar')
+            self.assertTrue(build_resume.is_variable_font(var))
+            self.assertFalse(build_resume.is_variable_font(fixed))
+            self.assertTrue(build_resume.is_variable_font(Path(tmp) / 'NotoSansKR-VF.ttf'))   # 읽지 못하면 이름으로
+            noto_var, malgun = ({'notosanskr'}, var), ({'malgungothic'}, fixed)
+
+            def pick(platform, *entries):
+                with mock.patch.object(build_resume.sys, 'platform', platform), \
+                        mock.patch.object(build_resume, '_windows_fonts', lambda: list(entries)):
+                    skip = build_resume.variable_only_fonts()
+                return build_resume.resolve_font(None, set().union(*(n for n, _ in entries)), skip)[0]
+            self.assertEqual(pick('win32', noto_var, malgun), '맑은 고딕')
+            self.assertEqual(pick('win32', ({'pretendardvariable'}, pre), noto_var, malgun), '맑은 고딕')
+            self.assertEqual(pick('win32', noto_var, ({'notosanskr'}, fixed), malgun), 'Noto Sans KR')   # 고정 굵기 파일도 있으면 쓴다
+            self.assertEqual(pick('linux', noto_var, malgun), 'Noto Sans KR')   # 확인하지 않은 환경은 그대로
+
+    def test_font_messages(self):
+        none = lambda *a: None   # noqa: E731
+        md = HEAD + '## 요약\n- a\n'
+        out = self._main(md, none, fonts=({'notosanskr', 'malgungothic'}, {'notosanskr'}))[1]
+        self.assertIn('글꼴: 맑은 고딕 (자동 선택)', out)
+        self.assertIn('Noto Sans KR은 가변 글꼴로만', out)
+        out = self._main(md.replace('photo:', 'font: Noto Sans KR\nphoto:'), none, fonts=({'notosanskr'}, {'notosanskr'}))[1]
+        self.assertIn('글꼴: Noto Sans KR\n', out)
+        self.assertIn("주의: 지정한 글꼴 'Noto Sans KR'는 가변 글꼴로만", out)
+        for fonts, why in ((set(), '설치된 글꼴을 확인하지 못해'), ({'dejavusans'}, '한글 글꼴을 찾지 못해')):
+            out = self._main(md, none, fonts=(fonts, set()))[1]
+            self.assertIn('주의: ', out)
+            self.assertIn(why, out)
+            self.assertNotIn('(자동 선택)', out)
+        self.assertNotIn('주의: ', self._main(md, none, fonts=({'malgungothic'}, set()))[1])
+        with mock.patch.object(build_resume.sys, 'platform', 'linux'), mock.patch.object(build_resume.shutil, 'which', return_value=None):
+            self.assertEqual(build_resume.installed_fonts(), set())
+
+    # 7. '링크:' 줄
+    def test_link_line_is_linked_in_any_position(self):
+        url, site = 'https://github.com/example/shop', 'my.example.dev/a'
+        md = HEAD + (f'## 프로젝트\n#### 앱 | 2024.01 ~ 2024.02\n링크: **{url}**\n**링크:** {site}\n- 작업\n링크: {site}/1\n- 링크: {site}/2\n'
+                     f'  - 링크(배포): {site}/3\n- 이어진 작업\n  링크: {site}/4\n#### 기간 없는 앱\n링크: {site}/5\n기술: 소개는 {site}/6 참고\n')
+        links = self._links(self._doc(md))
+        self.assertEqual(links[f'링크: {url}'], [(url, url)])
+        for text in (f'링크: {site}', *(f'링크: {site}/{n}' for n in (1, 2, 4, 5)), f'링크(배포): {site}/3'):
+            addr = text.split(': ')[1]
+            self.assertEqual(links[text], [(addr, f'https://{addr}')], text)
+        self.assertEqual(links[f'기술: 소개는 {site}/6 참고'], [])
+
+    # 9. 제목·글머리표 읽기
+    def test_glued_marks_are_warned(self):
+        for text in ('##요약', '###가상회사 | 2024.01 ~ 현재', '-**응답** 개선', '-3년차', '>소개'):
+            self.assertTrue(any('빈칸이 없어' in n for n in _lint(HEAD + f'## 요약\n- a\n\n{text}\n')), text)
+        self.assertTrue(any('읽지 않는 기호' in n for n in _lint(HEAD + '## 요약\n· 가운뎃점 항목\n')))
+        for text in ('#백엔드 #자바', '+82 10-0000-0000', '**굵은** 문장', '-> 결과'):
+            self.assertEqual(_lint(HEAD + f'## 요약\n- a\n\n{text}\n'), [], text)
+
+    def test_more_list_sections_read_entry_rows(self):
+        for title in ('병역', '군 복무', '봉사', 'Education', 'Certifications', 'Languages'):
+            _, blocks = build_resume.parse(HEAD + f'## {title}\n가상 항목 | 2020.03 ~ 2021.09\n')
+            self.assertEqual(blocks[1], ('entry', ['가상 항목', '2020.03 ~ 2021.09']), title)
+        self.assertEqual(build_resume.parse(HEAD + '## Programming Languages\nJava | Python\n')[1][1], ('para', 'Java | Python'))
+
+    def test_wrapped_bullet_is_joined(self):
+        def body(text):
+            return build_resume.parse(HEAD + f'## 요약\n{text}\n')[1][1:]
+        self.assertEqual(body('- 첫 줄이\n  둘째 줄로\n  셋째 줄로\n- 다음'), [('bullet', '첫 줄이 둘째 줄로 셋째 줄로'), ('bullet', '다음')])
+        self.assertEqual(body('- 상위\n  - 하위가\n    이어짐'), [('bullet', '상위'), ('subbullet', '하위가 이어짐')])
+        # 들여쓰지 않은 줄, 빈 줄 뒤, 두 칸 행, 글머리표를 잘못 쓴 줄은 붙이지 않는다
+        self.assertEqual(body('- 가\n문단'), [('bullet', '가'), ('para', '문단')])
+        self.assertEqual(body('- 가\n\n  문단'), [('bullet', '가'), ('para', '문단')])
+        self.assertEqual(body('- 가\n  주력 :: Java'), [('bullet', '가'), ('row', ('주력', 'Java'))])
+        self.assertEqual(body('- 가\n  -나'), [('bullet', '가'), ('para', '-나')])
+
+    # 10. PDF 대조
+    def test_squash_ignores_invisible_characters(self):
+        self.assertEqual(build_resume._squash('노션\u200b 문장 infra\u00adstructure ⭐\ufe0f \u2060끝'), '노션문장infrastructure⭐끝')
+        self.assertEqual(build_resume._squash('가족 \U0001f468\u200d\U0001f469\u200d\U0001f467 끝'), '가족끝')
+        self.assertNotEqual(build_resume._squash('가-나'), build_resume._squash('가나'))
+
+    def test_check_compares_every_kind_of_line(self):
+        head = {'name': '홍길동', 'headline': '백엔드 개발자', 'subline': '가상회사 재직', 'contact': '**전화** 010-0000-0000', 'links': 'velog.io/@example'}
+        blocks = [('section', '요약'), ('para', '앞 문단이 **두** 쪽에 걸친다'), ('note', '회사 소개'), ('meta', '기술: Java'), ('group', ['묶음']),
+                  ('row', ('주력', 'Kotlin'))]
+        first = ['홍길동', '백엔드 개발자', '가상회사 재직', '전화\u00a0010-0000-0000', 'velog.io/@example', '요약', '회사 소개', '기술: Java', '묶음', '주력   Kotlin', '앞 문단이 두']
+        second = ['홍길동  ·  2 / 2', '쪽에 걸친다']
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'a.pdf'
+            self._pdf(path, first, second)
+            notes, bad = build_resume.check(path, blocks, ['요약'], None, head)
+            self.assertFalse(bad, notes)
+            for i, line in enumerate(first):
+                if line != '요약':
+                    path = Path(tmp) / f'{i}.pdf'
+                    self._pdf(path, first[:i] + first[i + 1:], [second[1]] if i == 0 else second)
+                    notes, bad = build_resume.check(path, blocks, ['요약'], None, head)
+                    self.assertTrue(bad, line)
+                    self.assertTrue(any('누락' in n for n in notes), line)
+
+    # 11. 제어 문자와 JPG
+    def test_control_characters_are_removed_and_reported(self):
+        md = HEAD.replace('백엔드 개발자', '백엔드\x02 개발자') + '## 요약\n- PDF에서 복사\x02한 글\x1f\uffff\n'
+        meta, blocks = build_resume.parse(md)
+        self.assertEqual((meta['headline'], blocks[1]), ('백엔드 개발자', ('bullet', 'PDF에서 복사한 글')))
+        self.assertTrue(any('제어 문자 4개' in n for n in build_resume.lint(meta, blocks)))
+        self.assertIn('PDF에서 복사한 글', [p.text for p in self._doc(md).paragraphs])
+
+    def test_unusual_but_valid_jpg_is_accepted(self):
+        import pymupdf
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 300, 400), False)
+        pix.set_rect(pix.irect, (40, 100, 140))
+        jpg = pix.tobytes('jpg')
+        self.assertEqual(jpg[2:4], b'\xff\xe0')
+        rest = jpg[4 + int.from_bytes(jpg[4:6], 'big'):]
+        adobe = b'\xff\xee\x00\x0eAdobe\x00d\x00\x00\x00\x00\x01'
+        md = HEAD.replace('없음', 'p.jpg') + '## 요약\n- a\n'
+        for name, data in (('APP0 없음', jpg[:2] + rest), ('Adobe 표식', jpg[:2] + adobe + rest), ('해상도 0', jpg[:13] + b'\x01\x00\x00\x00\x00' + jpg[18:])):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / 'p.jpg').write_bytes(data)
+                doc, _, _ = _build_doc(md, tmp)
+                ext = doc.element.body.find('.//' + qn('wp:extent'))
+                self.assertAlmostEqual(int(ext.get('cx')) / int(ext.get('cy')), 3 / 4, places=2, msg=name)
+        code, _, err = self._main(md, args=('--pdf', 'none'), photo=('p.jpg', jpg[:40]))
+        self.assertEqual(code, 2)
+        self.assertIn('깨져', err)
+        self.assertNotIn('webp', err)
+
+    # 12. 문서에 들어가는 줄과 종료 코드
+    def test_every_block_kind_reaches_document(self):
+        md = ('---\nname: 홍길동\nheadline: 백엔드 개발자\nsubline: 경력 3년차 · 가상회사\nphoto: 없음\n---\n## 경력\n### 가상회사 | 2024.01 ~ 현재\n'
+              '> 회사 한 줄 소개\n- a\n\n일반 문단\n')
+        doc = self._doc(md)
+        texts = [p.text for p in doc.paragraphs]
+        for text in ('경력 3년차 · 가상회사', '회사 한 줄 소개', '일반 문단'):
+            self.assertIn(text, texts)
+        self.assertTrue(doc.sections[0].footer.paragraphs[0].text.startswith('홍길동  ·  '))
+
+    def test_link_in_bold_text_and_unlabelled_meta_line(self):
+        md = HEAD.replace('photo:', 'contact: **https://github.com/example** **a@example.com**\nphoto:') + (
+            '## 경력\n### 가상회사 | 2024.01 ~ 현재\n기술: com.example.app, build.gradle/pom.xml\n- a\n')
+        links = self._links(self._doc(md))
+        self.assertEqual([u for _, u in next(v for k, v in links.items() if 'github' in k)], ['https://github.com/example', 'mailto:a@example.com'])
+        self.assertEqual(links['기술: com.example.app, build.gradle/pom.xml'], [])
+
+    def test_doubtful_link_in_meta_line_is_warned(self):
+        for line in ('링크: velog.io/@example/java로', '- 링크: velog.io/@example/java로'):
+            notes = _lint(HEAD + f'## 경력\n### 가상회사 | 2024.01 ~ 현재\n{line}\n- a\n')
+            self.assertTrue(any('한글이 붙은 주소' in n for n in notes), line)
+        self.assertEqual(_lint(HEAD + '## 경력\n### 가상회사 | 2024.01 ~ 현재\n링크: velog.io/@example/java\n- a\n'), [])
+
+    def test_exit_codes(self):
+        md = HEAD + '## Summary\n- first item\n- second item\n'
+
+        def made(*lines):
+            def export(docx, pdf, how):
+                self._pdf(pdf, ['홍길동', '백엔드 개발자', 'Summary', *lines])
+                return 'Word'
+            return export
+        code, out, _ = self._main(md, made('first item', 'second item'))
+        self.assertEqual(code, 0, out)
+        code, out, _ = self._main(md, made('first item'))
+        self.assertEqual(code, 1, out)
+        self.assertIn('누락: second item', out)
+        code, out, _ = self._main(md, lambda *a: 'Word 실패: x', old_pdf=True)
+        self.assertEqual(code, 2, out)
+        self.assertIn('PDF 만들지 못함', out)
+        self.assertIn('예전 판', out)
+        self.assertNotIn('예전 판', self._main(md, lambda *a: 'Word 실패: x')[1])
+
+    # 14. 입력 오류
+    def test_input_errors_exit_2_with_one_line(self):
+        for md, word in (('---\nheadline: 개발자\n---\n## 요약\n- a\n', 'name'), ('---\nname: 홍길동\n---\n## 요약\n- a\n', 'headline'),
+                         ('## 요약\n- a\n', 'name'), (HEAD.replace('없음', '없는사진.png') + '## 요약\n- a\n', '없는사진.png')):
+            code, _, err = self._main(md, args=('--pdf', 'none'))
+            self.assertEqual(code, 2, md)
+            self.assertIn(word, err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+
+    def test_rendered_latin_header_and_every_line_is_found(self):
+        exporter = _has_pdf_exporter()
+        if not exporter:
+            self.skipTest('No PDF exporter (Word or LibreOffice) available')
+        md = ('---\nname: Hong Gil-dong\nheadline: Backend Developer | Java, Spring Boot, Kafka, AWS\n'
+              'contact:\n  - **Phone** 010-0000-0000\n  - **Email** gildong@example.com\n  - **GitHub** github.com/example/shop(backend)\n---\n'
+              '## 요약\n- 폭 없는\u200b 문자와 이모지 ⭐\ufe0f \U0001f468\u200d\U0001f469\u200d\U0001f467, front-end\u00ad 단어\n- 두 줄로 나눠 쓴\n  글머리표\n'
+              '## 경력\n### 가상회사 | 플랫폼팀 | 2024.01 ~ 현재\n> 회사 소개\n#### 앱 | 2024.01 ~ 2024.06\n링크: **https://github.com/example/shop**\n- 작업\n'
+              '## 기술 스택\n**언어** :: Java, Kotlin\n## 병역\n**가상 부대** | 만기전역 | 2016.01 ~ 2017.10\n## 기타\n'
+              + ''.join(f'{i}번째 문단. ' + '쪽을 넘어가는 일반 문단도 바닥글에 끊기지 않고 찾아야 한다. ' * 9 + '\n' for i in range(12)))
+        with tempfile.TemporaryDirectory() as tmp:
+            meta, blocks = build_resume.parse(md)
+            pdf = Path(tmp) / 'r.pdf'
+            order = build_resume.build(meta, blocks, Path(tmp) / 'r.docx', build_resume.STYLE, Path(tmp), font='맑은 고딕')
+            how = build_resume.export_pdf(Path(tmp) / 'r.docx', pdf, exporter)
+            self.assertIn(how, ('Word', 'LibreOffice'))
+            notes, bad = build_resume.check(pdf, blocks, order, None, meta)
+            self.assertFalse(bad, notes)
+            import pymupdf
+            with pymupdf.open(pdf) as doc:
+                self.assertGreater(len(doc), 1)
+                if how == 'Word':
+                    rule = next(d['rect'] for d in doc[0].get_drawings() if d['rect'].width > 200)
+                    self.assertGreater(rule.x1, doc[0].rect.width - 1.8 / 2.54 * 72 - 3)   # 구분선이 사진에 막히지 않고 끝까지 간다
 
 
 class SkillPackagingTests(unittest.TestCase):
@@ -1000,7 +1399,6 @@ class ExportFailureTests(unittest.TestCase):
     """변환기가 실패하거나 멈출 때 예전 PDF를 새 PDF로 착각하지 않는지 (변환기 없이 모의로 확인)."""
 
     def _run(self, fake_run):
-        from unittest import mock
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             docx_path = tmp_path / '홍길동_이력서.docx'
