@@ -35,7 +35,7 @@
 | `apply_plans[].position` | string | N | 지원 직무 (있을 때만) |
 | `apply_plans[].plan` | string | 항목 내 Y | R 한 문장 — "[기업의 과제·키워드]에 [카드의 행동·변화]를 적용해 [기대 변화]" (`experience-methods.md` §7) |
 | `apply_plans[].basis` | string | 항목 내 Y | 근거 원문 1개 이상 — 기업분석 키워드 체크리스트·'이미 팀원처럼' 화두·공고 문구를 그대로 인용 |
-| `apply_plans[].source` | string | 항목 내 Y | 출처 파일·기준일 (예: `company-cache/토스-2026-09-06.md`) |
+| `apply_plans[].source` | string | 항목 내 Y | 출처 파일·기준일 (예: `company-cache/토스-백엔드개발자-2026-09-06.md`) |
 | `apply_plans[].created_at` | string | 항목 내 Y | ISO 8601 UTC `Z` — 항목을 쓴(교체한) 시각 |
 | `created_at` | string | Y | ISO 8601, UTC `Z` 표기 (예: `2026-09-03T02:00:00Z`) |
 
@@ -74,7 +74,7 @@ apply_plans:
     position: "백엔드 개발자"
     plan: "결제 응답 지연 과제에 Redis 캐싱 설계 경험을 적용해 p95 지연 원인 분석부터 맡는다"
     basis: "핵심 키워드: 결제 안정성 · '이미 팀원처럼' 화두: 결제 p95 지연"
-    source: "company-cache/토스-2026-09-06.md"
+    source: "company-cache/토스-백엔드개발자-2026-09-06.md"
     created_at: "2026-09-06T05:00:00Z"
 ```
 

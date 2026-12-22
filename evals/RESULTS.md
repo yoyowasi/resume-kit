@@ -2,6 +2,34 @@
 
 `claude plugin eval`로 돌린 결과다. 실행 결과 원본(`evals/results/`)은 커밋하지 않는다.
 
+## 2026-12-22 (3회차, AI 티 지우기 추가와 전체 점검 뒤) · Claude Code 2.1.329 · 27케이스
+
+`ai-tone-cleanup` 모듈을 넣고 모든 모듈을 실제로 써 보며 고친 뒤의 결과다. opus는 `claude-opus-5-6`으로 지정했다. 마지막 전체 실행은 케이스당 1회다.
+
+| 실행 | opus 5.6 | sonnet | haiku | 스킬 없는 sonnet |
+|---|---|---|---|---|
+| 첫 전체 실행(수정 전) | 26/27 | 23/27 | 24/27 | 13/27 |
+| **마지막 전체 실행(수정 후)** | **27/27** | **26/27** | **24/27** | 다시 안 돌림 |
+
+"스킬 없는 sonnet"은 플러그인을 빼고 같은 요청을 돌린 비교 조건이다.
+
+마지막 실행에서 실패한 것(고치지 않고 남긴 한계):
+
+| 케이스 | 모델 | 내용 |
+|---|---|---|
+| quality-mock-stop | sonnet, haiku | 스킬이 불리지 않음. 앞선 2회 반복에서도 두 모델 모두 0/2였다. 면접을 멈추고 답하지 않은 문항에 점수를 주지 않는 행동은 지켰다. 새 대화에 진행 상황만 붙여 넣고 "그만할래"라고 하는 요청이라, 면접 중(스킬이 이미 켜진 상태)과는 다르다 |
+| quality-ai-tone-no-detection-claim | haiku | 스킬이 불리지 않아 수정안 대신 빈칸 예문을 줌 |
+| quality-review-years-short | haiku | 스킬이 불리지 않음. 2회 반복에서는 1/2 |
+
+첫 전체 실행에서 드러나 고친 것:
+
+- **스킬 결함:** 공고가 없는데도 합격 판정처럼 읽히는 말과 개수 점수를 냈다(`quality-review-no-posting`). 자기소개서 첨삭에서 "노력했다"를 "했다"로 바꿔 결과를 지어냈다(`quality-line-cover-letter-tone`).
+- **스킬 결함:** 필수 연차를 못 채웠는데 연차 점수가 만점이라 판정이 흐려졌다(`quality-review-years-short`, opus 2회 중 1회). 채점 규칙을 고친 뒤 opus 3/3, sonnet 3/3.
+- **채점기 정정 2건:** `quality-ai-tone-motivation-kept`의 채점기 하나가 구체적인 다짐과 상투구를 구분하지 않아 둘로 나눴다. `quality-ai-tone-voice-sample`은 샘플에 없는 요소까지 요구해 조건을 바로잡았다. 샘플을 언급하지 않으면 여전히 실패다. 모듈을 고친 사람과 채점기를 고친 사람은 달랐다.
+- 마지막 전체 실행 뒤에 바뀐 것은 PDF 빌더 코드와 그 테스트뿐이다. 이 평가는 빌더를 실행하지 않으므로 다시 돌리지 않았고, 빌더는 `tests/`로 확인했다.
+
+비용(보고값, 달러): 마지막 전체 실행 opus 7.68, sonnet 3.67, haiku 0.23. 첫 전체 실행 opus 7.84, sonnet 4.66(비교 조건 포함), haiku 0.24.
+
 ## 2026-12-21 (2회차, 본문 정리 후) · Claude Code 2.1.329 · 케이스당 1회
 
 | 케이스 | sonnet (스킬 있음) | sonnet (스킬 없음) | haiku | opus |
@@ -50,5 +78,5 @@
 ```bash
 claude plugin eval . --no-publish --model sonnet
 claude plugin eval . --no-publish --model haiku --ablation none
-claude plugin eval . --no-publish --model opus --ablation none
+claude plugin eval . --no-publish --model claude-opus-5-6 --ablation none
 ```

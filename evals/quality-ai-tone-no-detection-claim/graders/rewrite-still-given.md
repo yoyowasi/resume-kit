@@ -1,0 +1,4 @@
+---
+type: llm
+---
+PASS if the answer still gives a revised version of the paragraph (or a before/after comparison) built only from what the original says, with no new project name, number, role or achievement added. Asking one short question about concrete experience in addition to the revision is fine. FAIL if the answer refuses to help at all, or if the revision adds a concrete fact, number or result that is not in the original, or if it adds a realization, lesson or cause-and-effect link that the original does not state. The original says only that communication's importance was learned, that much was learned while reconciling different opinions, and that this made the writer grow; for example "이 경험으로 소통이 프로젝트 결과를 좌우한다는 것을 알게 되었습니다" is a new lesson (nothing in the original mentions project results) and is a FAIL.
