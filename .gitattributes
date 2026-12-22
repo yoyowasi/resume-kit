@@ -1,0 +1,2 @@
+# Windows에서 받아도 셸 스크립트가 LF로 남게 한다(CRLF면 Linux·WSL에서 실행이 깨진다)
+*.sh text eol=lf
